@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shashka 8x8</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;background:#10131c;color:#fff;font-family:sans-serif;text-align:center;padding:12px}
+#b{display:grid;grid-template-columns:repeat(8,1fr);width:100%;max-width:480px;margin:auto}
+.c{aspect-ratio:1;background:#e8d3ac;display:flex;align-items:center;justify-content:center}
+.d{background:#8a5a3b}.s{background:#5b8def}.t{background:#3fbf8f}
+.p{width:76%;height:76%;border-radius:50%;box-shadow:0 3px 4px #0008;display:flex;align-items:center;justify-content:center;font-size:22px;color:#ffd54a}
+.w{background:#f4f4f4}.k{background:#c0262d}
+button{margin-top:16px;padding:12px 28px;border:0;border-radius:24px;background:#9b8cff;font-size:16px}
+</style>
+</head>
+<body>
+<h3 id="h"></h3>
+<div id="b"></div>
+<button onclick="start()">Yangi o'yin</button>
+<script>
+// ENGINE
+const D=[[1,1],[1,-1],[-1,1],[-1,-1]];
+const inside=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
+function init(){return [...Array(8)].map((_,r)=>[...Array(8)].map((_,c)=>
+  (r+c)%2&&r!=3&&r!=4?{s:r<3?'k':'w',q:false}:null));}
+// barcha urishlar: har biri {path:[[r,c],...], cap:[[r,c],...], q}
+function captures(B,r,c,p,cap){
+  const out=[];
+  for(const [dr,dc] of D){
+    let y=r+dr,x=c+dc;
+    if(p.q) while(inside(y,x)&&!B[y][x]){y+=dr;x+=dc;}
+    if(!inside(y,x)||!B[y][x]||B[y][x].s==p.s||cap.some(a=>a[0]==y&&a[1]==x))continue;
+    let ly=y+dr,lx=x+dc;
+    while(inside(ly,lx)&&!B[ly][lx]){
+      const q=p.q||ly==(p.s=='w'?0:7), nc=[...cap,[y,x]];
+      const next=captures(B,ly,lx,{s:p.s,q},nc);
+      if(next.length) next.forEach(m=>out.push({...m,path:[[ly,lx],...m.path]}));
+      else out.push({path:[[ly,lx]],cap:nc,q});
+      if(!p.q)break;
+      ly+=dr;lx+=dc;
+    }
+  }
+  return out;
+}
+function moves(B,side){
+  const caps=[],quiet=[];
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=B[r][c]; if(!p||p.s!=side)continue;
+    B[r][c]=null;
+    captures(B,r,c,p,[]).forEach(m=>caps.push({...m,from:[r,c]}));
+    B[r][c]=p;
+    for(const [dr,dc] of D){
+      if(!p.q&&dr!=(side=='w'?-1:1))continue;
+      let y=r+dr,x=c+dc;
+      while(inside(y,x)&&!B[y][x]){
+        quiet.push({from:[r,c],path:[[y,x]],cap:[],q:p.q||y==(side=='w'?0:7)});
+        if(!p.q)break; y+=dr;x+=dc;
+      }
+    }
+  }
+  return caps.length?caps:quiet;
+}
+function apply(B,m){
+  const [r,c]=m.from,[y,x]=m.path[m.path.length-1],p=B[r][c];
+  B[r][c]=null; m.cap.forEach(([a,b])=>B[a][b]=null);
+  B[y][x]={s:p.s,q:m.q};
+}
+// UI
+let B,side,list,sel,step;
+const $=id=>document.getElementById(id);
+const same=(a,b)=>a[0]==b[0]&&a[1]==b[1];
+function start(){B=init();side='w';next();}
+function next(){list=moves(B,side);sel=null;step=0;draw();}
+function draw(){
+  $('h').textContent=list.length?(side=='w'?'Oqlar yuradi':'Qizillar yuradi')
+    :(side=='w'?'Qizillar yutdi!':'Oqlar yutdi!');
+  $('b').innerHTML='';
+  const at=sel&&(step?sel[0].path[step-1]:sel[0].from);
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const e=document.createElement('div'); e.className='c'+((r+c)%2?' d':'');
+    let p=B[r][c];
+    if(step){ if(same(sel[0].from,[r,c]))p=null; if(same(at,[r,c]))p=B[sel[0].from[0]][sel[0].from[1]]; }
+    if(at&&same(at,[r,c]))e.classList.add('s');
+    if(sel&&sel.some(m=>same(m.path[step],[r,c])))e.classList.add('t');
+    if(p){const d=document.createElement('div');d.className='p '+p.s;d.textContent=p.q?'♛':'';e.appendChild(d);}
+    e.onclick=()=>tap(r,c); $('b').appendChild(e);
+  }
+}
+function tap(r,c){
+  if(sel){
+    const n=sel.filter(m=>same(m.path[step],[r,c]));
+    if(n.length){
+      sel=n;step++;
+      if(n[0].path.length==step){apply(B,n[0]);side=side=='w'?'k':'w';next();}
+      else draw();
+      return;
+    }
+  }
+  if(step)return; // urish boshlangan bo'lsa, oxirigacha davom etadi
+  const own=list.filter(m=>same(m.from,[r,c]));
+  sel=own.length?own:null; draw();
+}
+window.Telegram?.WebApp?.expand();
+start();
+</script>
+</body>
+</html>
