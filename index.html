@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shashka 8x8</title>
+<script>if(location.hostname.endsWith('github.io'))location.replace('https://shashka-bot.ravshanovshovqiddin069-a4c.workers.dev/'+location.search+location.hash)</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 body{margin:0;background:#0b0e18;color:#fff;font-family:system-ui,sans-serif;padding:14px 14px 96px}
@@ -300,7 +301,7 @@ function send(link,text){
   W.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text));
 }
 const shareGame=()=>send('https://t.me/'+H.bot+'?start='+g.id,"Men bilan shashka o'ynaysanmi?");
-const inviteBot=()=>H&&send('https://t.me/'+H.bot,"Shashka o'ynaymiz!");
+const inviteBot=()=>send('https://t.me/shashka_shaxmat_uzbbot',"Shashka o'ynaymiz!");
 $('invite').onclick=$('invite2').onclick=inviteBot;
 $('share').onclick=shareGame;
 $('quick').onclick=()=>api('quick',{minutes}).then(open).catch(fail);
