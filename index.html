@@ -46,6 +46,7 @@ h2,h3{margin:8px 4px 12px}#play{text-align:center}
 </style>
 </head>
 <body>
+<div id="calls"></div>
 <section id="home">
   <div class="row card"><div id="av1"></div><div class="grow"><div class="mut">Salom,</div><div class="name" id="nm1">Yuklanmoqda...</div></div></div>
   <div class="card">
@@ -69,7 +70,23 @@ h2,h3{margin:8px 4px 12px}#play{text-align:center}
 <section id="friends" class="hide">
   <h2>Do'stlar</h2>
   <button class="btn" id="invite">🎁 Do'stlarni taklif qilish</button>
-  <div id="flist"></div>
+  <h3>Do'stlashganlar</h3><div id="flist"></div>
+  <h3 id="invh">Men taklif qilganlar</h3><div id="invlist"></div>
+  <h3>🏆 Eng ko'p taklif qilganlar</h3><div id="toplist"></div>
+</section>
+<section id="pick" class="hide">
+  <h2>Kim bilan o'ynaysiz?</h2>
+  <div id="picklist"></div>
+  <button class="btn" id="bylink">🔗 Havola orqali chaqirish</button>
+  <button class="btn" data-go="games">⬅ Orqaga</button>
+</section>
+<section id="player" class="hide">
+  <div class="card" style="text-align:center"><div class="row" style="justify-content:center" id="av3"></div><h2 id="nm3"></h2><div class="mut" id="st3"></div></div>
+  <div class="grid g2" id="ustats"></div>
+  <button class="btn" id="challenge">⚔️ O'yin taklif qilish</button>
+  <div class="card hide" id="ask"><div class="mut">Necha daqiqalik o'yin?</div><div class="grid g5" id="ctimes" style="margin:10px 0 0"></div></div>
+  <h3 id="uinvh"></h3><div id="uinv"></div>
+  <button class="btn" id="back">⬅ Orqaga</button>
 </section>
 <section id="profile" class="hide">
   <div class="card" style="text-align:center"><div class="row" style="justify-content:center" id="av2"></div><h2 id="nm2"></h2><div class="mut" id="level"></div></div>
@@ -141,7 +158,7 @@ function apply(B,m){
 const W=window.Telegram.WebApp; W.ready(); W.expand();
 W.setHeaderColor?.('#0b0e18'); W.setBackgroundColor?.('#0b0e18');
 const $=id=>document.getElementById(id);
-let minutes=5,H,g,sel,step=0,got=0,timer,busy=false,tab='home';
+let busy2=false,minutes=5,H,g,sel,step=0,got=0,timer,busy=false,tab='home';
 async function api(action,data){
   const r=await fetch('/api',{method:'POST',body:JSON.stringify({initData:W.initData,action,...data})});
   const j=await r.json(); if(j.error)throw new Error(j.error); return j;
@@ -154,13 +171,30 @@ function avatar(u){
   return a;
 }
 const stat=(v,t)=>el('div','card',el('div','num',String(v)),el('div','mut',t));
-const person=(u,sub,right)=>el('div','row card',avatar(u),el('div','grow',el('div','name',u.name),el('div','mut',sub)),right||'');
+function link(e,id){if(id){e.style.cursor='pointer';e.onclick=()=>profile(id);}return e;}
+const person=(u,sub,right)=>link(el('div','row card',avatar(u),el('div','grow',el('div','name',u.name),el('div','mut',sub)),right||''),u.id);
+const friendRow=f=>person(f,(f.online?'Onlayn':'Oflayn')+' · ⭐ '+f.rating,el('b','mut','›'));
+const fill=(box,list,row,text)=>$(box).replaceChildren(...(list.length?list.map(row):[empty(text)]));
+let who;
+async function profile(id){
+  try{
+    const u=await api('player',{id}); who=u.id;
+    $('av3').replaceChildren(avatar(u));$('nm3').textContent=u.name;
+    $('st3').textContent=u.online?'🟢 Onlayn':'Oflayn';
+    $('ustats').replaceChildren(stat(u.rating,'Reyting bali'),stat(u.wins,"G'alaba"),stat(u.losses,"Mag'lubiyat"),stat(u.draws,'Durang'));
+    $('challenge').classList.toggle('hide',u.id==H.me);$('ask').classList.add('hide');
+    $('uinvh').textContent='Taklif qilganlari: '+u.invited.length;
+    $('uinv').replaceChildren(...u.invited.map(f=>person(f,'⭐ '+f.rating)));
+    show('player');
+  }catch(e){fail(e);}
+}
 const empty=t=>el('div','card mut',t);
 function show(id){
-  ['home','games','rating','friends','profile','play'].forEach(x=>$(x).classList.toggle('hide',x!=id));
+  ['home','games','rating','friends','profile','pick','player','play'].forEach(x=>$(x).classList.toggle('hide',x!=id));
   $('nav').classList.toggle('hide',id=='play');
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('sel',b.dataset.go==id));
-  if(id!='play')tab=id; scrollTo(0,0);
+  if(!['play','player','pick'].includes(id))tab=id;
+  $('calls').classList.toggle('hide',id=='play'); scrollTo(0,0);
 }
 async function load(){
   try{H=await api('home');render();}catch(e){$('nm1').textContent=e.message;}
@@ -172,16 +206,23 @@ function render(){
   $('level').textContent='◆ '+(u.rating<1100?"Boshlovchi":u.rating<1300?'Havaskor':u.rating<1500?'Usta':u.rating<1700?'Ekspert':'Professional');
   $('stats').replaceChildren(stat(total,"O'yin"),stat(pct,"G'alaba"),stat(u.streak,'Seriya'),stat('#'+H.rank,"O'rin"));
   $('pstats').replaceChildren(stat(u.rating,'Reyting'),stat('#'+H.rank,"O'rningiz"),stat(u.wins,"G'alaba"),stat(u.losses,"Mag'lubiyat"),stat(u.draws,'Durang'),stat(pct,"G'alaba foizi"));
-  $('online').replaceChildren(...(H.online.length?H.online.map(o=>el('div','',avatar({...o,online:true}),el('div','name',o.name),el('div','mut',String(o.rating)))):[el('span','mut',"Hozircha boshqa o'yinchi yo'q")]));
+  $('online').replaceChildren(...(H.online.length?H.online.map(o=>link(el('div','',avatar({...o,online:true}),el('div','name',o.name),el('div','mut',String(o.rating))),o.id)):[el('span','mut',"Hozircha boshqa o'yinchi yo'q")]));
   $('recent').replaceChildren(...(H.recent.length?H.recent.map(r=>{
     const draw=r.winner=='draw',win=r.winner==r.side;
     return person(r,'Shashka · '+r.minutes+' daqiqa · '+(draw?'Durang':win?"G'alaba":"Mag'lubiyat"),
-      el('b',draw?'':win?'good':'bad',draw?'½':(win?'+':'−')+r.delta));}):[empty("Hali o'yin o'ynamagansiz")]));
+      el('b',draw?'':win?'good':'bad',(draw||win?'+':'−')+r.delta));}):[empty("Hali o'yin o'ynamagansiz")]));
   $('podium').replaceChildren(...[1,0,2].filter(i=>H.top[i]).map(i=>{const t=H.top[i];
-    return el('div','card'+(i?'':' first'),el('div','num',['🥇','🥈','🥉'][i]),avatar(t),el('div','name',t.name),el('div','num',String(t.rating)));}));
+    return link(el('div','card'+(i?'':' first'),el('div','num',['🥇','🥈','🥉'][i]),avatar(t),el('div','name',t.name),el('div','num',String(t.rating))),t.id);}));
   $('list').replaceChildren(...H.top.slice(3).map((t,i)=>person(t,(i+4)+"-o'rin · "+t.wins+" g'alaba",el('b','',String(t.rating)))));
   $('mine').textContent="Sizning o'rningiz: #"+H.rank+' · ⭐ '+u.rating;
-  $('flist').replaceChildren(...(H.friends.length?H.friends.map(f=>person(f,(f.online?'Onlayn':'Oflayn')+' · ⭐ '+f.rating)):[empty("Do'stingizni taklif qiling. U bilan o'ynaganingizdan keyin shu yerda ko'rinadi.")]));
+  fill('flist',H.friends,friendRow,"Hozircha do'st yo'q. Taklif yuboring.");
+  fill('picklist',H.friends,friendRow,"Hozircha do'st yo'q. Havola orqali chaqiring.");
+  $('invh').textContent='Men taklif qilganlar: '+H.invited.length;
+  fill('invlist',H.invited,f=>person(f,'⭐ '+f.rating),"Hali hech kim qo'shilmagan");
+  fill('toplist',H.inviters,(t,i)=>person(t,(i+1)+"-o'rin",el('b','',t.n+' kishi')),"Hali takliflar yo'q");
+  $('calls').replaceChildren(...H.calls.map(c=>{
+    const b=el('button','tm sel','Qabul qilish');b.style.padding='10px 14px';b.onclick=()=>api('join',{id:c.id}).then(open).catch(fail);
+    const x=person({name:c.name,photo:c.photo},'Sizni chaqiryapti · '+c.minutes+' daqiqa',b);x.classList.add('act');return x;}));
 }
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{show(b.dataset.go);load();});
 function chooser(box,values,labels,pick){
@@ -222,6 +263,12 @@ function startBot(level){
   open({bot:level,side:'w',turn:'w',status:'play',board:B,quiet:0,tw:minutes*60000,tk:minutes*60000,
     w:{name:H?H.user.name:'Siz'},k:{name:'Kompyuter'},moves:moves(B,'w')});
 }
+chooser('ctimes',[1,2,3,4,5,6,7,8,9,10],[1,2,3,4,5,6,7,8,9,10].map(String),v=>{
+  if(busy2)return;busy2=true;
+  api('challenge',{to:who,minutes:v}).then(open).catch(fail).finally(()=>busy2=false);
+});
+$('challenge').onclick=()=>$('ask').classList.remove('hide');
+$('back').onclick=()=>{show(tab);load();};
 chooser('levels',[1,3,5,7],['Oson',"O'rta",'Qiyin','Usta'],v=>startBot(v));
 
 function set(j){
@@ -259,13 +306,13 @@ function players(){
 const same=(a,b)=>!!a&&!!b&&a[0]==b[0]&&a[1]==b[1];
 function draw(){
   let t=g.turn==g.side?'Sizning yurishingiz':'Raqib yuryapti';
-  if(g.status=='wait')t=g.open?'Raqib qidirilmoqda...':"Do'stingizni taklif qiling";
+  if(g.status=='wait')t=g.open?'Raqib qidirilmoqda...':g.call?"Taklif yuborildi. Javob kutilmoqda...":"Do'stingizni taklif qiling";
   if(g.status=='done'){
-    const pts=g.bot?'':(g.winner==g.side?' +':' −')+g.delta+' ball';
-    t=g.winner=='draw'?'Durang':(g.winner==g.side?'🎉 Yutdingiz!':'Yutqazdingiz.')+pts;
+    const pts=g.bot?'':(g.winner==g.side||g.winner=='draw'?' +':' −')+g.delta+' ball';
+    t=g.winner=='draw'?'Durang'+pts:(g.winner==g.side?'🎉 Yutdingiz!':'Yutqazdingiz.')+pts;
   }
   $('h').textContent=t; players();
-  $('share').classList.toggle('hide',!(g.status=='wait'&&!g.open));
+  $('share').classList.toggle('hide',!(g.status=='wait'&&!g.open&&!g.call));
   $('quit').textContent=g.status=='play'?'🏳 Taslim bo\'lish':'⬅ Menyu';
   const from=sel&&sel[0].from, at=sel&&(step?sel[0].path[step-1]:from);
   $('b').replaceChildren();
@@ -301,11 +348,12 @@ function send(link,text){
   W.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text));
 }
 const shareGame=()=>send('https://t.me/'+H.bot+'?start='+g.id,"Men bilan shashka o'ynaysanmi?");
-const inviteBot=()=>send('https://t.me/shashka_shaxmat_uzbbot',"Shashka o'ynaymiz!");
+const inviteBot=()=>send('https://t.me/shashka_shaxmat_uzbbot'+(H?'?start=ref'+H.me:''),"Shashka o'ynaymiz!");
 $('invite').onclick=$('invite2').onclick=inviteBot;
 $('share').onclick=shareGame;
 $('quick').onclick=()=>api('quick',{minutes}).then(open).catch(fail);
-$('friend').onclick=()=>api('create',{minutes}).then(j=>{open(j);if(H)shareGame();}).catch(fail);
+$('friend').onclick=()=>{show('pick');load();};
+$('bylink').onclick=()=>api('create',{minutes}).then(j=>{open(j);if(H)shareGame();}).catch(fail);
 function leave(){clearInterval(timer);g=null;show(tab);load();}
 $('quit').onclick=async()=>{
   try{
@@ -319,7 +367,7 @@ $('quit').onclick=async()=>{
 const code=new URLSearchParams(location.search).get('g');
 show('home');
 load().then(()=>{if(code)api('join',{id:code}).then(open).catch(fail);});
-setInterval(()=>{if(!g&&!document.hidden)load();},25000);
+setInterval(()=>{if(!g&&!document.hidden)load();},10000);
 </script>
 </body>
 </html>
