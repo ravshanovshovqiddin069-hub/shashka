@@ -1,0 +1,12 @@
+{
+  "name": "shashka",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shashka",
+      "database_id": "c49efabb-49d0-4ae4-9b99-34f4ba9f7d27"
+    }
+  ]
+}
