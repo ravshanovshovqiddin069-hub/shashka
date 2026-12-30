@@ -67,7 +67,9 @@ async function tables(db){
   if(ready)return;
   await db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT,rating INTEGER DEFAULT 1000,wins INTEGER DEFAULT 0,losses INTEGER DEFAULT 0,draws INTEGER DEFAULT 0,photo TEXT,seen INTEGER DEFAULT 0,streak INTEGER DEFAULT 0)'),
-    db.prepare('CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY,w INTEGER,k INTEGER,minutes INTEGER,board TEXT,turn TEXT,tw INTEGER,tk INTEGER,last INTEGER,status TEXT,winner TEXT,delta INTEGER DEFAULT 0,open INTEGER,quiet INTEGER DEFAULT 0,ver INTEGER DEFAULT 0)')
+    db.prepare('CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY,w INTEGER,k INTEGER,minutes INTEGER,board TEXT,turn TEXT,tw INTEGER,tk INTEGER,last INTEGER,status TEXT,winner TEXT,delta INTEGER DEFAULT 0,open INTEGER,quiet INTEGER DEFAULT 0,ver INTEGER DEFAULT 0)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS refs(id INTEGER PRIMARY KEY,ref INTEGER,at INTEGER)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS calls(game TEXT PRIMARY KEY,target INTEGER,at INTEGER)')
   ]);
   ready=true;
 }
@@ -79,8 +81,9 @@ async function save(db,g){
   let win,lose;
   if(g.status=='done'&&g.winner!='draw'){
     win=await user(db,g.winner=='w'?g.w:g.k); lose=await user(db,g.winner=='w'?g.k:g.w);
-    g.delta=Math.max(1,Math.round(32*(1-1/(1+10**((lose.rating-win.rating)/400)))));
+    g.delta=10;
   }
+  if(g.status=='done'&&g.winner=='draw')g.delta=3;
   const res=await db.prepare('UPDATE games SET k=?,board=?,turn=?,tw=?,tk=?,last=?,status=?,winner=?,delta=?,quiet=?,ver=ver+1 WHERE id=? AND ver=?')
     .bind(g.k,g.board,g.turn,g.tw,g.tk,g.last,g.status,g.winner,g.delta,g.quiet,g.id,g.ver).run();
   if(!res.meta.changes)return false;
@@ -90,7 +93,7 @@ async function save(db,g){
     db.prepare('UPDATE users SET rating=rating+?,wins=wins+1,streak=streak+1 WHERE id=?').bind(g.delta,win.id),
     db.prepare('UPDATE users SET rating=MAX(0,rating-?),losses=losses+1,streak=0 WHERE id=?').bind(g.delta,lose.id)]);
   else if(g.status=='done')
-    await db.prepare('UPDATE users SET draws=draws+1 WHERE id IN (?,?)').bind(g.w,g.k).run();
+    await db.prepare('UPDATE users SET rating=rating+3,draws=draws+1 WHERE id IN (?,?)').bind(g.w,g.k).run();
   return true;
 }
 const other=s=>s=='w'?'k':'w';
@@ -100,13 +103,16 @@ async function timeout(db,g){
     g[g.turn=='w'?'tw':'tk']=0; g.status='done'; g.winner=other(g.turn); await save(db,g);
   }
 }
+const callOf=(db,id)=>db.prepare('SELECT * FROM calls WHERE game=?').bind(id).first();
+const nameOf=u=>[u.first_name,u.last_name].filter(Boolean).join(' ').slice(0,40);
 async function view(db,id,me){
   const g=await game(db,id); if(!g)return {error:"O'yin topilmadi"};
   await timeout(db,g);
   const side=g.w==me?'w':g.k==me?'k':null;
   if(!side)return {error:"Bu o'yin band"};
   const B=JSON.parse(g.board),a=await user(db,g.w),b=g.k?await user(db,g.k):null;
-  return {id:g.id,side,status:g.status,turn:g.turn,winner:g.winner,delta:g.delta,open:g.open,board:B,ver:g.ver,
+  const call=await callOf(db,g.id);
+  return {id:g.id,call:!!call,side,status:g.status,turn:g.turn,winner:g.winner,delta:g.delta,open:g.open,board:B,ver:g.ver,
     tw:Math.max(0,left(g,'w')),tk:Math.max(0,left(g,'k')),
     w:a&&{name:a.name,rating:a.rating},k:b&&{name:b.name,rating:b.rating},
     moves:g.status=='play'&&g.turn==side?moves(B,side).map(m=>({from:m.from,path:m.path})):[]};
@@ -121,12 +127,12 @@ async function create(db,me,minutes,open){
     .bind(id,me,n,JSON.stringify(init()),n*60000,n*60000,Date.now(),open).run();
   return id;
 }
-async function api(env,q){
+async function api(env,q,origin){
   const u=await auth(q.initData,env.BOT_TOKEN);
   if(!u)return {error:"Ilovani bot ichidan qayta oching"};
   const db=env.DB,me=u.id; await tables(db);
-  const name=[u.first_name,u.last_name].filter(Boolean).join(' ').slice(0,40);
-  if(['home','create','quick','join'].includes(q.action))
+  const name=nameOf(u);
+  if(['home','create','quick','join','challenge'].includes(q.action))
     await db.prepare('INSERT INTO users(id,name,photo,seen) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,photo=excluded.photo,seen=excluded.seen')
       .bind(me,name,u.photo_url||null,Date.now()).run();
   if(q.action=='home'){
@@ -138,8 +144,29 @@ async function api(env,q){
       online:(await all('SELECT id,name,photo,rating FROM users WHERE seen>? AND id!=? ORDER BY rating DESC LIMIT 12',since,me)),
       top:await all('SELECT id,name,photo,rating,wins FROM users ORDER BY rating DESC,wins DESC LIMIT 30'),
       recent:await all("SELECT u.name,g.minutes,g.winner,g.delta,CASE WHEN g.w=? THEN 'w' ELSE 'k' END AS side FROM games g JOIN users u ON u.id=CASE WHEN g.w=? THEN g.k ELSE g.w END WHERE g.status='done' AND g.k IS NOT NULL AND (g.w=? OR g.k=?) ORDER BY g.last DESC LIMIT 10",me,me,me,me),
-      friends:(await all('SELECT DISTINCT u.id,u.name,u.photo,u.rating,u.seen FROM games g JOIN users u ON u.id=CASE WHEN g.w=? THEN g.k ELSE g.w END WHERE g.k IS NOT NULL AND (g.w=? OR g.k=?) ORDER BY u.seen DESC LIMIT 50',me,me,me))
-        .map(f=>({...f,online:f.seen>since}))};
+      friends:(await all('SELECT id,name,photo,rating,seen FROM users WHERE id!=?1 AND (id IN (SELECT id FROM refs WHERE ref=?1) OR id IN (SELECT ref FROM refs WHERE id=?1) OR id IN (SELECT k FROM games WHERE w=?1 AND k IS NOT NULL) OR id IN (SELECT w FROM games WHERE k=?1)) ORDER BY seen DESC LIMIT 100',me))
+        .map(f=>({...f,online:f.seen>since})),
+      invited:await all('SELECT u.id,u.name,u.photo,u.rating FROM refs r JOIN users u ON u.id=r.id WHERE r.ref=? ORDER BY r.at DESC LIMIT 100',me),
+      inviters:await all('SELECT u.id,u.name,u.photo,u.rating,COUNT(*) AS n FROM refs r JOIN users u ON u.id=r.ref GROUP BY u.id ORDER BY n DESC,u.rating DESC LIMIT 30'),
+      calls:await all("SELECT g.id,g.minutes,u.name,u.photo FROM calls c JOIN games g ON g.id=c.game JOIN users u ON u.id=g.w WHERE c.target=? AND g.status='wait' AND g.last>? ORDER BY c.at DESC LIMIT 5",me,Date.now()-15000)};
+  }
+  if(q.action=='player'){
+    const p=await db.prepare('SELECT id,name,photo,rating,wins,losses,draws,seen FROM users WHERE id=?').bind(Number(q.id)).first();
+    if(!p)return {error:"O'yinchi topilmadi"};
+    const invited=(await db.prepare('SELECT u.id,u.name,u.photo,u.rating FROM refs r JOIN users u ON u.id=r.id WHERE r.ref=? ORDER BY r.at DESC LIMIT 100').bind(p.id).all()).results;
+    return {...p,online:p.seen>Date.now()-60000,invited};
+  }
+  if(q.action=='challenge'){
+    const to=Number(q.to);
+    if(to==me||!await user(db,to))return {error:"O'yinchi topilmadi"};
+    if(await db.prepare('SELECT 1 AS x FROM calls c JOIN games g ON g.id=c.game WHERE g.w=? AND c.target=? AND c.at>?').bind(me,to,Date.now()-20000).first())
+      return {error:"Biroz kuting, taklif hozirgina yuborildi"};
+    const id=await create(db,me,q.minutes,0);
+    await db.prepare('INSERT INTO calls(game,target,at) VALUES(?,?,?)').bind(id,to,Date.now()).run();
+    const n=(await game(db,id)).minutes;
+    await tg(env,'sendMessage',{chat_id:to,text:name+" sizni shashkaga chaqiryapti! Vaqt: "+n+" daqiqa",
+      reply_markup:{inline_keyboard:[[{text:'鈾� Qabul qilish',web_app:{url:origin+'/?g='+id}}]]}});
+    return view(db,id,me);
   }
   if(q.action=='create')return view(db,await create(db,me,q.minutes,0),me);
   if(q.action=='quick'){
@@ -150,7 +177,12 @@ async function api(env,q){
   }
   let g=await game(db,q.id); if(!g)return {error:"O'yin topilmadi"};
   await timeout(db,g);
-  if(q.action=='join')await join(db,g,me);
+  if(q.action=='join'&&g.w!=me){
+    const call=await callOf(db,g.id);
+    if(call&&call.target!=me)return {error:"Bu taklif boshqa o'yinchiga"};
+    if(g.status=='done'||(call&&g.status=='wait'&&Date.now()-g.last>120000))return {error:"Taklif eskirgan"};
+    await join(db,g,me);
+  }
   const side=g.w==me?'w':g.k==me?'k':null;
   if(q.action=='state'&&side&&g.status=='wait')
     await db.prepare("UPDATE games SET last=? WHERE id=? AND status='wait'").bind(Date.now(),g.id).run();
@@ -176,20 +208,29 @@ async function api(env,q){
 export default {
   async fetch(req,env){
     const url=new URL(req.url),json=o=>Response.json(o);
-    if(url.pathname=='/api'&&req.method=='POST')return json(await api(env,await req.json()));
+    if(url.pathname=='/api'&&req.method=='POST')return json(await api(env,await req.json(),url.origin));
     if(url.pathname=='/tg'&&req.method=='POST'){
       if(req.headers.get('X-Telegram-Bot-Api-Secret-Token')!==await secret(env.BOT_TOKEN))return new Response('no',{status:403});
       const m=(await req.json()).message;
       if(m&&m.chat.type=='private'&&m.text?.startsWith('/start')){
-        const code=(m.text.split(' ')[1]||'').replace(/[^a-z0-9]/gi,'');
+        let code=(m.text.split(' ')[1]||'').replace(/[^a-z0-9]/gi,'');
+        const db=env.DB; await tables(db);
+        let ref=0;
+        if(code.startsWith('ref')){ref=Number(code.slice(3))||0;code='';}
+        else if(code)ref=(await game(db,code))?.w||0;
+        if(!await user(db,m.from.id)){
+          await db.prepare('INSERT OR IGNORE INTO users(id,name,seen) VALUES(?,?,0)').bind(m.from.id,nameOf(m.from)).run();
+          if(ref&&ref!=m.from.id&&await user(db,ref))
+            await db.prepare('INSERT OR IGNORE INTO refs(id,ref,at) VALUES(?,?,?)').bind(m.from.id,ref,Date.now()).run();
+        }
         await tg(env,'sendMessage',{chat_id:m.chat.id,text:code?"Do'stingiz sizni shashkaga chaqiryapti!":"Shashka o'yiniga xush kelibsiz!",
-          reply_markup:{inline_keyboard:[[{text:code?'♟ Qabul qilish':"♟ O'ynash",web_app:{url:url.origin+'/'+(code?'?g='+code:'')}}]]}});
+          reply_markup:{inline_keyboard:[[{text:code?'鈾� Qabul qilish':"鈾� O'ynash",web_app:{url:url.origin+'/'+(code?'?g='+code:'')}}]]}});
       }
       return new Response('ok');
     }
     if(url.pathname=='/setup'){
       const a=await tg(env,'setWebhook',{url:url.origin+'/tg',secret_token:await secret(env.BOT_TOKEN),allowed_updates:['message']});
-      const b=await tg(env,'setChatMenuButton',{menu_button:{type:'web_app',text:"♟ O'ynash",web_app:{url:url.origin+'/'}}});
+      const b=await tg(env,'setChatMenuButton',{menu_button:{type:'web_app',text:"鈾� O'ynash",web_app:{url:url.origin+'/'}}});
       return new Response(a.ok&&b.ok&&env.DB?'Tayyor!':'Xato: BOT_TOKEN yoki DB sozlamasini tekshiring');
     }
     const page=await fetch(PAGE,{cf:{cacheTtl:60}});
