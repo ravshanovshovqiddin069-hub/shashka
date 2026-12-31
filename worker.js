@@ -139,7 +139,7 @@ const PALS=[['#f4ead0','#b51b24','#e9c891','#7d4a2b','Klassik'],['#f5f5f0','#303
  ['#efe6ff','#47247e','#e4dbf4','#7c62a8','Binafsha'],['#fff0e0','#c4501a','#f3e0cc','#8a5a44','Otash'],['#e8eef5','#111319','#c9d1da','#4a5566','Tun'],['#fffbe8','#7a0f2b','#e8d5a8','#5b2333','Shoh']];
 const niceP=v=>{const s=v<1000?50:v<5000?100:500;return Math.round(v/s)*s;};
 function builtin(kind,i){
-  // 0 鈥� bepul; qolganlari material (chiroyi) bo'yicha 100 dan 20000 gacha
+  // 0 \u2014 bepul; qolganlari material (chiroyi) bo'yicha 100 dan 20000 gacha
   const p=PALS[i%10],tier=i<1?0:1+Math.floor((i-1)*5/49),m=i?MATS[tier]:'yogoch';
   const names={tekis:'Oddiy',yogoch:"Yog'och",marmar:'Marmar',shisha:'Shisha',metall:i%10==4||i%10==7?'Oltin':'Kumush',neon:'Neon'};
   return {id:kind+i,kind,name:i?p[4]+' '+names[m].toLowerCase():'Klassik (bepul)',price:i?niceP(100*200**((i-1)/48)):0,spec:{a:p[0],b:p[1],l:p[2],d:p[3],m,rings:i?1+i%3:3,mark:i%4,shape:i%3}};
@@ -295,7 +295,7 @@ async function award(env){
   const b=await boards(db,from,from+86400000,3);
   for(const [k,label] of [['s','Shashka'],['x','Shaxmat'],['r','Takliflar']])for(let i=0;i<b[k].length;i++){
     await addCoins(db,b[k][i].id,LEAGUE[i]);
-    await tg(env,'sendMessage',{chat_id:b[k][i].id,text:`馃弳 Kunlik liga (${label}): siz ${i+1}-o'rinni oldingiz! +${LEAGUE[i]} tanga`});
+    await tg(env,'sendMessage',{chat_id:b[k][i].id,text:`\ud83c\udfc6 Kunlik liga (${label}): siz ${i+1}-o'rinni oldingiz! +${LEAGUE[i]} tanga`});
   }
 }
 const kvGet=async(db,k)=>(await db.prepare('SELECT v FROM kv WHERE k=?').bind(k).first())?.v;
@@ -476,7 +476,7 @@ async function api(env,q,origin){
     if(id==me||!await user(db,id))return {error:"O'yinchi topilmadi"};
     if(q.on){
       await db.prepare('INSERT OR IGNORE INTO admins(id) VALUES(?)').bind(id).run();
-      await tg(env,'sendMessage',{chat_id:id,text:"馃懏 Siz botda admin qilib tayinlandingiz. Endi turnir va musobaqa ochishingiz mumkin."});
+      await tg(env,'sendMessage',{chat_id:id,text:"\ud83d\udc6e Siz botda admin qilib tayinlandingiz. Endi turnir va musobaqa ochishingiz mumkin."});
     }else await db.prepare('DELETE FROM admins WHERE id=?').bind(id).run();
     return {ok:1};
   }
@@ -536,7 +536,7 @@ async function api(env,q,origin){
     const owner=await kvGet(db,'owner'); if(!owner)return {error:"Hozircha mavjud emas"};
     const r=await db.prepare('UPDATE users SET sup=?1 WHERE id=?2 AND (sup IS NULL OR sup!=?1)').bind(today(),me).run();
     if(!r.meta.changes)return {error:'Bugun yuborgansiz. Rahmat!'};
-    await tg(env,'sendMessage',{chat_id:Number(owner),text:`鉂わ笍 Loyihani qo'llab-quvvatlash\nKim: ${name}${u.username?' (@'+u.username+')':''}\nID: ${me}\nXabar: ${String(q.text||'').slice(0,500)||'鈥�'}`});
+    await tg(env,'sendMessage',{chat_id:Number(owner),text:`\u2764\ufe0f Loyihani qo'llab-quvvatlash\nKim: ${name}${u.username?' (@'+u.username+')':''}\nID: ${me}\nXabar: ${String(q.text||'').slice(0,500)||'\u2014'}`});
     return {ok:1};
   }
   if(a=='wallet'){
@@ -551,7 +551,7 @@ async function api(env,q,origin){
     if(!r.meta.changes)return {error:'Tanga yetarli emas'};
     await db.prepare("INSERT INTO wd(uid,sum,card,at,status) VALUES(?,?,?,?,'wait')").bind(me,sum,card,Date.now()).run();
     const x=await user(db,me),inv=(await db.prepare('SELECT COUNT(*) AS n FROM refs WHERE ref=? AND paid=1').bind(me).first()).n;
-    await tg(env,'sendMessage',{chat_id:Number(owner),text:`馃捀 Pul chiqarish so'rovi\nKim: ${name}${u.username?' (@'+u.username+')':''}\nSumma: ${sum} so'm\nO'yinlari: ${x.wins+x.losses+x.draws+x.cwins+x.closses+x.cdraws}, takliflari: ${inv}\nIlovada: Profil 鈫� So'rovlar`});
+    await tg(env,'sendMessage',{chat_id:Number(owner),text:`\ud83d\udcb8 Pul chiqarish so'rovi\nKim: ${name}${u.username?' (@'+u.username+')':''}\nSumma: ${sum} so'm\nO'yinlari: ${x.wins+x.losses+x.draws+x.cwins+x.closses+x.cdraws}, takliflari: ${inv}\nIlovada: Profil \u2192 So'rovlar`});
     return {ok:1};
   }
   if(a=='wdlist'||a=='wdset'){
@@ -561,7 +561,7 @@ async function api(env,q,origin){
       const r=await db.prepare("UPDATE wd SET status=? WHERE id=? AND status='wait'").bind(q.paid?'paid':'no',Number(q.id)).run();
       if(r.meta.changes){
         if(!q.paid)await addCoins(db,row.uid,row.sum);
-        await tg(env,'sendMessage',{chat_id:row.uid,text:q.paid?`鉁� ${row.sum} so'm kartangizga o'tkazildi.`:`鉂� Pul chiqarish so'rovi rad etildi, ${row.sum} tanga qaytarildi.`});
+        await tg(env,'sendMessage',{chat_id:row.uid,text:q.paid?`\u2705 ${row.sum} so'm kartangizga o'tkazildi.`:`\u274c Pul chiqarish so'rovi rad etildi, ${row.sum} tanga qaytarildi.`});
       }
     }
     return {list:await all(db,"SELECT w.id,w.sum,w.card,w.at,w.status,w.uid,u.name,u.photo FROM wd w JOIN users u ON u.id=w.uid ORDER BY w.status='wait' DESC,w.id DESC LIMIT 50")};
@@ -569,8 +569,8 @@ async function api(env,q,origin){
   if(a=='share'){
     const r=await tg(env,'savePreparedInlineMessage',{user_id:me,allow_user_chats:true,allow_group_chats:true,allow_channel_chats:true,
       result:{type:'photo',id:'i'+me,photo_url:PAGE+'share.jpg',thumbnail_url:PAGE+'share.jpg',photo_width:1280,photo_height:960,
-        caption:"鈾� Men bilan shashka va shaxmat o'ynaymizmi?\n馃巵 Kunlik syurprizlar\n馃弳 G'oliblarga sovg'alar\n馃搱 Reytingingizni ko'taring!",
-        reply_markup:{inline_keyboard:[[{text:'鈻讹笍 Ishga tushirish',url:'https://t.me/'+BOT+'?start=ref'+me}]]}}});
+        caption:"\u265f Men bilan shashka va shaxmat o'ynaymizmi?\n\ud83c\udf81 Kunlik syurprizlar\n\ud83c\udfc6 G'oliblarga sovg'alar\n\ud83d\udcc8 Reytingingizni ko'taring!",
+        reply_markup:{inline_keyboard:[[{text:'\u25b6\ufe0f Ishga tushirish',url:'https://t.me/'+BOT+'?start=ref'+me}]]}}});
     return {id:r.ok?r.result.id:null};
   }
   if(a=='market')return skinList(db,me,q.kind=='b'?'b':KIND(q.kind));
@@ -584,7 +584,7 @@ async function api(env,q,origin){
     if(s.owner){
       await addCoins(db,s.owner,s.price);
       await db.prepare('INSERT INTO sales(skin,seller,kind,price,at) VALUES(?,?,?,?,?)').bind(s.id,s.owner,s.kind,s.price,Date.now()).run();
-      await tg(env,'sendMessage',{chat_id:s.owner,text:`馃挵 ${name} "${s.name}" toshingizni sotib oldi. +${s.price} tanga`});
+      await tg(env,'sendMessage',{chat_id:s.owner,text:`\ud83d\udcb0 ${name} "${s.name}" toshingizni sotib oldi. +${s.price} tanga`});
     }
     return skinList(db,me,s.kind);
   }
@@ -674,8 +674,8 @@ async function api(env,q,origin){
     const id=await create(db,me,q.minutes,0,q.kind);
     await db.prepare('INSERT INTO calls(game,target,at) VALUES(?,?,?)').bind(id,to,Date.now()).run();
     const me_=await user(db,me);
-    await tg(env,'sendMessage',{chat_id:to,text:`馃摓 ${name} sizni o'yinga chaqiryapti!\n鈾� O'yin: ${kindName(q.kind)}\n鈴� Vaqt: ${mins(q.minutes)} daqiqa\n猸� Bali: shashka ${me_.rating}, shaxmat ${me_.crating}`,
-      reply_markup:{inline_keyboard:[[{text:'鉁� Qabul qilish',web_app:{url:origin+'/?g='+id}}]]}});
+    await tg(env,'sendMessage',{chat_id:to,text:`\ud83d\udcde ${name} sizni o'yinga chaqiryapti!\n\u265f O'yin: ${kindName(q.kind)}\n\u23f1 Vaqt: ${mins(q.minutes)} daqiqa\n\u2b50 Bali: shashka ${me_.rating}, shaxmat ${me_.crating}`,
+      reply_markup:{inline_keyboard:[[{text:'\u2705 Qabul qilish',web_app:{url:origin+'/?g='+id}}]]}});
     return view(db,id,me);
   }
   let g=await game(db,q.id); if(!g)return {error:"O'yin topilmadi"};
@@ -731,13 +731,13 @@ export default {
             await db.prepare('INSERT OR IGNORE INTO refs(id,ref,at,paid) VALUES(?,?,?,0)').bind(m.from.id,ref,Date.now()).run();
         }
         await tg(env,'sendMessage',{chat_id:m.chat.id,text:code?"Do'stingiz sizni o'yinga chaqiryapti!":"Shashka va shaxmat o'yiniga xush kelibsiz!",
-          reply_markup:{inline_keyboard:[[{text:code?'鉁� Qabul qilish':"鈾� O'ynash",web_app:{url:url.origin+'/'+(code?'?g='+code:'')}}]]}});
+          reply_markup:{inline_keyboard:[[{text:code?'\u2705 Qabul qilish':"\u265f O'ynash",web_app:{url:url.origin+'/'+(code?'?g='+code:'')}}]]}});
       }
       return new Response('ok');
     }
     if(url.pathname=='/setup'){
       const a=await tg(env,'setWebhook',{url:url.origin+'/tg',secret_token:await secret(env.BOT_TOKEN),allowed_updates:['message']});
-      const b=await tg(env,'setChatMenuButton',{menu_button:{type:'web_app',text:"鈾� O'ynash",web_app:{url:url.origin+'/'}}});
+      const b=await tg(env,'setChatMenuButton',{menu_button:{type:'web_app',text:"\u265f O'ynash",web_app:{url:url.origin+'/'}}});
       return new Response(a.ok&&b.ok&&env.DB?'Tayyor!':'Xato: BOT_TOKEN yoki DB sozlamasini tekshiring');
     }
     const page=await fetch(PAGE,{cf:{cacheTtl:60}});
