@@ -132,6 +132,27 @@ function cResult(S,next){
   if(S.reps.filter(k=>k==key).length>=3)return 'draw';
   return null;
 }
+// tosh/doska dizaynlari: server narxni, ilova ko'rinishni shu yerdan oladi
+const MATS=['tekis','yogoch','marmar','shisha','metall','neon'];
+const PALS=[['#f4ead0','#b51b24','#e9c891','#7d4a2b','Klassik'],['#f5f5f0','#30343c','#eeeed2','#769656','Yashil'],['#eaf4ff','#1f4e9c','#dee3e6','#6d8ea8','Dengiz'],
+ ['#ffe3ef','#8c2157','#f6dbe4','#b0607f','Gul'],['#fff1c2','#5a3a12','#f0d9b5','#a0703f','Asal'],['#e5fff4','#0f6b52','#d8f0e6','#3f8f78','Zumrad'],
+ ['#efe6ff','#47247e','#e4dbf4','#7c62a8','Binafsha'],['#fff0e0','#c4501a','#f3e0cc','#8a5a44','Otash'],['#e8eef5','#111319','#c9d1da','#4a5566','Tun'],['#fffbe8','#7a0f2b','#e8d5a8','#5b2333','Shoh']];
+const niceP=v=>{const s=v<1000?50:v<5000?100:500;return Math.round(v/s)*s;};
+function builtin(kind,i){
+  // 0 鈥� bepul; qolganlari material (chiroyi) bo'yicha 100 dan 20000 gacha
+  const p=PALS[i%10],tier=i<1?0:1+Math.floor((i-1)*5/49),m=i?MATS[tier]:'yogoch';
+  const names={tekis:'Oddiy',yogoch:"Yog'och",marmar:'Marmar',shisha:'Shisha',metall:i%10==4||i%10==7?'Oltin':'Kumush',neon:'Neon'};
+  return {id:kind+i,kind,name:i?p[4]+' '+names[m].toLowerCase():'Klassik (bepul)',price:i?niceP(100*200**((i-1)/48)):0,spec:{a:p[0],b:p[1],l:p[2],d:p[3],m,rings:i?1+i%3:3,mark:i%4,shape:i%3}};
+}
+const HEXC=/^#[0-9a-f]{6}$/i;
+function cleanSpec(s){
+  if(!s||!['a','b','l','d'].every(k=>HEXC.test(s[k]))||!MATS.includes(s.m))return null;
+  const n=(v,max)=>Math.max(0,Math.min(max,parseInt(v)||0));
+  return {a:s.a,b:s.b,l:s.l,d:s.d,m:s.m,rings:n(s.rings,3),mark:n(s.mark,3),shape:n(s.shape,2)};
+}
+// darajaga qarab ball: diff = raqib - men
+const winPts=diff=>Math.max(5,Math.min(30,15+Math.round(diff/20)));
+const stakes=(mine,his)=>({win:winPts(his-mine),draw:Math.max(5,Math.round(winPts(his-mine)/2)),lose:winPts(mine-his)});
 const enc=new TextEncoder();
 async function hmac(key,msg){
   const k=await crypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -158,12 +179,20 @@ async function tables(db){
     'refs(id INTEGER PRIMARY KEY,ref INTEGER,at INTEGER)',
     'calls(game TEXT PRIMARY KEY,target INTEGER,at INTEGER)',
     'tours(id TEXT PRIMARY KEY,kind TEXT,title TEXT,prize TEXT,minutes INTEGER,begins INTEGER,ends INTEGER)',
-    'tp(tid TEXT,uid INTEGER,pts INTEGER DEFAULT 0,games INTEGER DEFAULT 0,wins INTEGER DEFAULT 0,PRIMARY KEY(tid,uid))'
+    'tp(tid TEXT,uid INTEGER,pts INTEGER DEFAULT 0,games INTEGER DEFAULT 0,wins INTEGER DEFAULT 0,PRIMARY KEY(tid,uid))',
+    'msgs(id INTEGER PRIMARY KEY AUTOINCREMENT,room TEXT,uid INTEGER,text TEXT,at INTEGER)',
+    'skins(id TEXT PRIMARY KEY,kind TEXT,owner INTEGER,name TEXT,spec TEXT,price INTEGER,at INTEGER,hidden INTEGER DEFAULT 0)',
+    'owns(uid INTEGER,skin TEXT,PRIMARY KEY(uid,skin))',
+    'admins(id INTEGER PRIMARY KEY)',
+    'races(id TEXT PRIMARY KEY,kind TEXT,title TEXT,prize TEXT,begins INTEGER,ends INTEGER)'
   ].map(t=>db.prepare('CREATE TABLE IF NOT EXISTS '+t)));
   // eski bazaga yangi ustunlar (bor bo'lsa xato beradi va o'tkazib yuboriladi)
   for(const c of ['users ADD COLUMN crating INTEGER DEFAULT 1000','users ADD COLUMN cwins INTEGER DEFAULT 0','users ADD COLUMN closses INTEGER DEFAULT 0',
     'users ADD COLUMN cdraws INTEGER DEFAULT 0','users ADD COLUMN cstreak INTEGER DEFAULT 0','users ADD COLUMN peak INTEGER DEFAULT 1000','users ADD COLUMN cpeak INTEGER DEFAULT 1000',
-    'users ADD COLUMN wheel TEXT','games ADD COLUMN kind TEXT DEFAULT \'s\'','games ADD COLUMN tid TEXT','refs ADD COLUMN paid INTEGER DEFAULT 1'])
+    'users ADD COLUMN wheel TEXT','games ADD COLUMN kind TEXT DEFAULT \'s\'','games ADD COLUMN tid TEXT','refs ADD COLUMN paid INTEGER DEFAULT 1',
+    'users ADD COLUMN coins INTEGER DEFAULT 0','users ADD COLUMN spins INTEGER DEFAULT 0','users ADD COLUMN wc INTEGER DEFAULT 0','users ADD COLUMN skin TEXT','users ADD COLUMN cskin TEXT',
+    'games ADD COLUMN lm TEXT','games ADD COLUMN offer TEXT','games ADD COLUMN st TEXT','games ADD COLUMN pw INTEGER','games ADD COLUMN pk INTEGER',
+    'tours ADD COLUMN prize2 TEXT','tours ADD COLUMN prize3 TEXT'])
     try{await db.prepare('ALTER TABLE '+c).run();}catch(e){}
   ready=true;
 }
@@ -183,20 +212,31 @@ const addPts=(db,id,k,n,extra='')=>{const c=col(k);
 // o'yinni saqlaydi; tugagan bo'lsa ballarni bir marta yozadi
 async function save(db,g){
   const done=g.status=='done',draw=g.winner=='draw';
-  if(done)g.delta=draw?3:10;
-  const res=await db.prepare('UPDATE games SET k=?,board=?,turn=?,tw=?,tk=?,last=?,status=?,winner=?,delta=?,quiet=?,ver=ver+1 WHERE id=? AND ver=?')
-    .bind(g.k,g.board,g.turn,g.tw,g.tk,g.last,g.status,g.winner,g.delta,g.quiet,g.id,g.ver).run();
+  let st=null;
+  if(done){
+    st=g.st?JSON.parse(g.st):await stakeOf(db,g);
+    g.pw=draw?st.w.draw:g.winner=='w'?st.w.win:-st.w.lose;
+    g.pk=draw?st.k.draw:g.winner=='k'?st.k.win:-st.k.lose;
+    g.delta=Math.abs(g.winner=='k'?g.pk:g.pw);
+  }
+  const res=await db.prepare('UPDATE games SET k=?,board=?,turn=?,tw=?,tk=?,last=?,status=?,winner=?,delta=?,quiet=?,lm=?,st=?,pw=?,pk=?,offer=NULL,ver=ver+1 WHERE id=? AND ver=?')
+    .bind(g.k,g.board,g.turn,g.tw,g.tk,g.last,g.status,g.winner,g.delta,g.quiet,g.lm??null,g.st??null,g.pw??null,g.pk??null,g.id,g.ver).run();
   if(!res.meta.changes)return false;
   g.ver++;
   if(!done)return true;
   await db.prepare('UPDATE games SET last=? WHERE id=?').bind(Date.now(),g.id).run();
   const c=col(g.kind);
   const win=g.winner=='w'?g.w:g.k,lose=g.winner=='w'?g.k:g.w;
-  await db.batch(draw?[g.w,g.k].map(id=>addPts(db,id,g.kind,3,`,${c.d}=${c.d}+1`))
-    :[addPts(db,win,g.kind,10,`,${c.w}=${c.w}+1,${c.s}=${c.s}+1`),addPts(db,lose,g.kind,-10,`,${c.l}=${c.l}+1,${c.s}=0`)]);
+  await db.batch(draw?[[g.w,g.pw],[g.k,g.pk]].map(([id,n])=>addPts(db,id,g.kind,n,`,${c.d}=${c.d}+1`))
+    :[addPts(db,win,g.kind,Math.max(g.pw,g.pk),`,${c.w}=${c.w}+1,${c.s}=${c.s}+1,wc=COALESCE(wc,0)+1,coins=COALESCE(coins,0)+CASE WHEN (COALESCE(wc,0)+1)%5=0 THEN 30 ELSE 0 END`),
+      addPts(db,lose,g.kind,Math.min(g.pw,g.pk),`,${c.l}=${c.l}+1,${c.s}=0`)]);
   if(g.tid)await db.batch([g.w,g.k].map(id=>{const won=!draw&&id==win;
     return db.prepare('UPDATE tp SET pts=pts+?,games=games+1,wins=wins+? WHERE tid=? AND uid=?').bind(draw?1:won?3:0,won?1:0,g.tid,id);}));
   return true;
+}
+async function stakeOf(db,g){
+  const c=col(g.kind),a=(await user(db,g.w))[c.r],b=(await user(db,g.k))[c.r];
+  return {w:stakes(a,b),k:stakes(b,a)};
 }
 const other=s=>s=='w'?'k':'w';
 const left=(g,s)=>(s=='w'?g.tw:g.tk)-(g.status=='play'&&g.turn==s?Date.now()-g.last:0);
@@ -213,14 +253,16 @@ async function view(db,id,me){
   if(!side)return {error:"Bu o'yin band"};
   const B=JSON.parse(g.board),a=await user(db,g.w),b=g.k?await user(db,g.k):null,c=col(g.kind);
   const call=await callOf(db,g.id);
-  return {id:g.id,kind:KIND(g.kind),tid:g.tid,call:!!call,side,status:g.status,turn:g.turn,winner:g.winner,delta:g.delta,open:g.open,ver:g.ver,
+  const st=g.st?JSON.parse(g.st):null;
+  const chat=(await all(db,'SELECT id,uid,text FROM msgs WHERE room=? ORDER BY id DESC LIMIT 30',g.id)).reverse();
+  return {me,chat,offer:g.offer,lm:g.lm?JSON.parse(g.lm):null,stake:st&&st[side],pts:side=='w'?g.pw:g.pk,id:g.id,kind:KIND(g.kind),tid:g.tid,call:!!call,side,status:g.status,turn:g.turn,winner:g.winner,delta:g.delta,open:g.open,ver:g.ver,
     board:g.kind=='x'?B.b:B,check:g.kind=='x'&&g.status=='play'&&inCheck(B.b,g.turn),
     tw:Math.max(0,left(g,'w')),tk:Math.max(0,left(g,'k')),
     w:a&&{name:a.name,rating:a[c.r]},k:b&&{name:b.name,rating:b[c.r]},
     moves:g.status=='play'&&g.turn==side?legal(g,B,side):[]};
 }
 async function join(db,g,me){
-  if(g&&g.status=='wait'&&g.w!=me){g.k=me;g.status='play';g.last=Date.now();return save(db,g);}
+  if(g&&g.status=='wait'&&g.w!=me){g.k=me;g.status='play';g.last=Date.now();g.st=JSON.stringify(await stakeOf(db,g));return save(db,g);}
   return false;
 }
 const mins=m=>Math.min(10,Math.max(1,parseInt(m)||5));
@@ -236,6 +278,8 @@ async function makeMove(db,g,side,q){
   const m=(chess?cMoves(B,side):moves(B,side)).find(m=>JSON.stringify([m.from,m.path,m.promo||null])==want);
   if(!m)return;
   g[side=='w'?'tw':'tk']=left(g,side); g.last=Date.now(); g.turn=other(side);
+  const to=m.path[m.path.length-1],cap=chess?!!(B.b[to[0]][to[1]]||m.ep):m.cap.length>0;
+  g.lm=JSON.stringify({from:m.from,path:m.path,cap});
   if(chess){
     const S=cApply(B,m),res=cResult(S,g.turn);
     g.board=JSON.stringify(S);
@@ -266,10 +310,37 @@ const today=()=>new Date(Date.now()+5*3600000).toISOString().slice(0,10); // Tos
 
 const incoming=(db,me)=>all(db,"SELECT g.id,g.minutes,g.kind,u.id AS uid,u.name,u.photo,u.rating,u.crating FROM calls c JOIN games g ON g.id=c.game JOIN users u ON u.id=g.w WHERE c.target=? AND g.status='wait' AND g.last>? ORDER BY c.at DESC LIMIT 3",me,Date.now()-15000);
 
+async function specOf(db,kind,id){
+  if(!id)return builtin(kind,0).spec;
+  const m=id.match(/^([sx])(\d+)$/); if(m)return builtin(m[1],+m[2]).spec;
+  const r=await db.prepare('SELECT spec FROM skins WHERE id=? AND hidden=0').bind(id).first();
+  return r?JSON.parse(r.spec):builtin(kind,0).spec;
+}
+async function raceOf(db,kind,me){
+  const r=await db.prepare('SELECT * FROM races WHERE kind=? ORDER BY begins DESC LIMIT 1').bind(KIND(kind)).first();
+  if(!r||Date.now()>r.ends+3*86400000)return null;
+  const rows=await all(db,"SELECT u.id,u.name,u.photo,SUM(x.p) AS pts FROM (SELECT w AS uid,pw AS p FROM games WHERE status='done' AND k IS NOT NULL AND kind=?1 AND last BETWEEN ?2 AND ?3 UNION ALL SELECT k,pk FROM games WHERE status='done' AND k IS NOT NULL AND kind=?1 AND last BETWEEN ?2 AND ?3) x JOIN users u ON u.id=x.uid GROUP BY u.id ORDER BY pts DESC,u.id LIMIT 500",r.kind,r.begins,r.ends);
+  const i=rows.findIndex(x=>x.id==me);
+  return {...r,now:Date.now(),top:rows.slice(0,10),mine:i<0?null:{place:i+1,pts:rows[i].pts}};
+}
+async function skinList(db,me,kind){
+  const u=await user(db,me),owned=new Set((await all(db,'SELECT skin FROM owns WHERE uid=?',me)).map(x=>x.skin));
+  const custom=await all(db,'SELECT s.id,s.kind,s.name,s.price,s.spec,s.owner,u.name AS author FROM skins s JOIN users u ON u.id=s.owner WHERE s.kind=? AND s.hidden=0 ORDER BY s.at DESC LIMIT 100',kind);
+  const active=(kind=='x'?u.cskin:u.skin)||kind+'0';
+  return {coins:u.coins||0,active,list:[...custom.map(s=>({...s,spec:JSON.parse(s.spec)})),...Array.from({length:50},(_,i)=>builtin(kind,i))]
+    .map(s=>({...s,own:s.price==0||owned.has(s.id)||s.owner==me}))};
+}
+async function findSkin(db,id){
+  const m=String(id).match(/^([sx])(\d+)$/);
+  if(m)return +m[2]<50?builtin(m[1],+m[2]):null;
+  return db.prepare('SELECT * FROM skins WHERE id=? AND hidden=0').bind(String(id)).first();
+}
+const WHEEL=[{c:10,p:18},{c:20,p:16},{c:30,p:14},{c:40,p:12},{c:50,p:9},{c:60,p:7},{c:70,p:5},{s:3,p:6},{s:5,p:3},{r:10,p:10}];
 async function home(db,me,kind,admin){
   const c=col(kind),since=Date.now()-60000,u=await user(db,me);
   const rank=(await db.prepare(`SELECT COUNT(*)+1 AS n FROM users WHERE ${c.r}>?`).bind(u[c.r]).first()).n;
   return {bot:BOT,me,admin,user:u,rank,spun:u.wheel==today(),
+    race:await raceOf(db,kind,me),skins:{s:await specOf(db,'s',u.skin),x:await specOf(db,'x',u.cskin)},
     count:(await db.prepare('SELECT COUNT(*) AS n FROM users WHERE seen>?').bind(since).first()).n,
     online:await all(db,'SELECT id,name,photo,rating,crating FROM users WHERE seen>? AND id!=? ORDER BY rating DESC LIMIT 20',since,me),
     top:await all(db,`SELECT id,name,photo,${c.r} AS rating,${c.w} AS wins FROM users ORDER BY ${c.r} DESC,${c.w} DESC,id LIMIT 50`),
@@ -281,13 +352,13 @@ async function home(db,me,kind,admin){
     calls:await incoming(db,me)};
 }
 async function history(db,id,limit){
-  const rows=await all(db,"SELECT g.id,g.kind,g.minutes,g.winner,g.delta,g.last AS at,CASE WHEN g.w=?1 THEN 'w' ELSE 'k' END AS side,u.id AS uid,u.name FROM games g JOIN users u ON u.id=CASE WHEN g.w=?1 THEN g.k ELSE g.w END WHERE g.status='done' AND g.k IS NOT NULL AND (g.w=?1 OR g.k=?1) ORDER BY g.last DESC LIMIT ?2",id,limit);
+  const rows=await all(db,"SELECT g.id,g.kind,g.minutes,g.winner,g.delta,g.last AS at,CASE WHEN g.w=?1 THEN 'w' ELSE 'k' END AS side,CASE WHEN g.w=?1 THEN g.pw ELSE g.pk END AS pts,u.id AS uid,u.name FROM games g JOIN users u ON u.id=CASE WHEN g.w=?1 THEN g.k ELSE g.w END WHERE g.status='done' AND g.k IS NOT NULL AND (g.w=?1 OR g.k=?1) ORDER BY g.last DESC LIMIT ?2",id,limit);
   return rows.map(r=>({...r,kind:KIND(r.kind)}));
 }
 async function profile(db,id){
   const u=await user(db,id); if(!u)return {error:"O'yinchi topilmadi"};
   // Bullet 1-2, Blits 3-5, Rapid 6-10 daqiqa
-  const rows=await all(db,"SELECT COALESCE(kind,'s') AS kind,CASE WHEN minutes<=2 THEN 0 WHEN minutes<=5 THEN 1 ELSE 2 END AS cat,COUNT(*) AS n,SUM(CASE WHEN winner='draw' THEN delta WHEN (winner='w')=(w=?1) THEN delta ELSE -delta END) AS pts FROM games WHERE status='done' AND k IS NOT NULL AND (w=?1 OR k=?1) GROUP BY 1,2",id);
+  const rows=await all(db,"SELECT COALESCE(kind,'s') AS kind,CASE WHEN minutes<=2 THEN 0 WHEN minutes<=5 THEN 1 ELSE 2 END AS cat,COUNT(*) AS n,SUM(COALESCE(CASE WHEN w=?1 THEN pw ELSE pk END,CASE WHEN winner='draw' THEN delta WHEN (winner='w')=(w=?1) THEN delta ELSE -delta END)) AS pts FROM games WHERE status='done' AND k IS NOT NULL AND (w=?1 OR k=?1) GROUP BY 1,2",id);
   const stats={};
   for(const k of ['s','x']){
     const c=col(k);
@@ -312,7 +383,8 @@ async function api(env,q,origin){
   const mem=await membership(env,me);
   if(!mem.ok)return {gate:CHANNEL};
   const name=nameOf(u);
-  if(['home','ping','create','quick','join','challenge','spin','tjoin','tquick'].includes(a)){
+  const isBoss=async()=>mem.admin||!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(me).first();
+  if(['home','ping','create','quick','join','challenge','spin','tjoin','tquick','say','skins','market','buy','publish','equip'].includes(a)){
     await db.prepare('INSERT INTO users(id,name,photo,seen) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,photo=excluded.photo,seen=excluded.seen')
       .bind(me,name,u.photo_url||null,Date.now()).run();
   }
@@ -324,27 +396,104 @@ async function api(env,q,origin){
       await db.batch([addPts(db,r.ref,'s',7),addPts(db,r.ref,'x',7)]);
       await tg(env,'sendMessage',{chat_id:r.ref,text:name+" sizning havolangiz orqali qo'shildi. +7 ball!"});
     }
-    return home(db,me,KIND(q.kind),mem.admin);
+    const h=await home(db,me,KIND(q.kind),await isBoss());
+    if(mem.admin){h.owner=true;h.admins=await all(db,'SELECT u.id,u.name,u.photo,u.rating,u.crating FROM admins a JOIN users u ON u.id=a.id');}
+    return h;
   }
   if(a=='ping')return {calls:await incoming(db,me)};
-  if(a=='player')return profile(db,Number(q.id)||me);
+  if(a=='player'){const p=await profile(db,Number(q.id)||me);if(mem.admin&&!p.error)p.isAdmin=!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(p.id).first();return p;}
+  if(a=='setadmin'){
+    if(!mem.admin)return {error:"Adminlarni faqat bot egasi tayinlaydi"};
+    const id=Number(q.id);
+    if(id==me||!await user(db,id))return {error:"O'yinchi topilmadi"};
+    if(q.on){
+      await db.prepare('INSERT OR IGNORE INTO admins(id) VALUES(?)').bind(id).run();
+      await tg(env,'sendMessage',{chat_id:id,text:"馃懏 Siz botda admin qilib tayinlandingiz. Endi turnir va musobaqa ochishingiz mumkin."});
+    }else await db.prepare('DELETE FROM admins WHERE id=?').bind(id).run();
+    return {ok:1};
+  }
   if(a=='history')return {list:await history(db,Number(q.id)||me,50)};
   if(a=='spin'){
-    const n=1+crypto.getRandomValues(new Uint32Array(1))[0]%10;
-    const r=await db.prepare('UPDATE users SET wheel=?1 WHERE id=?2 AND (wheel IS NULL OR wheel!=?1)').bind(today(),me).run();
+    let r=await db.prepare('UPDATE users SET wheel=?1 WHERE id=?2 AND (wheel IS NULL OR wheel!=?1)').bind(today(),me).run();
+    if(!r.meta.changes)r=await db.prepare('UPDATE users SET spins=spins-1 WHERE id=? AND spins>0').bind(me).run();
     if(!r.meta.changes)return {error:'Bugun aylantirib bo\'ldingiz. Ertaga qayting!'};
-    await db.batch([addPts(db,me,'s',n),addPts(db,me,'x',n)]);
-    return {won:n};
+    let n=crypto.getRandomValues(new Uint32Array(1))[0]%100,seg=0;
+    while(n>=WHEEL[seg].p)n-=WHEEL[seg++].p;
+    const w=WHEEL[seg];
+    if(w.c)await db.prepare('UPDATE users SET coins=COALESCE(coins,0)+? WHERE id=?').bind(w.c,me).run();
+    else if(w.s)await db.prepare('UPDATE users SET spins=COALESCE(spins,0)+? WHERE id=?').bind(w.s,me).run();
+    else await db.batch([addPts(db,me,'s',w.r),addPts(db,me,'x',w.r)]);
+    return {seg,...w};
   }
-  if(a=='tours')return {admin:mem.admin,now:Date.now(),list:await tourList(db,me)};
+  if(a=='market')return skinList(db,me,KIND(q.kind));
+  if(a=='buy'){
+    const s=await findSkin(db,q.skin); if(!s)return {error:'Dizayn topilmadi'};
+    if(s.owner==me||s.price==0||await db.prepare('SELECT 1 AS x FROM owns WHERE uid=? AND skin=?').bind(me,s.id).first())return {error:'Bu sizda bor'};
+    const paid=await db.prepare('UPDATE users SET coins=coins-?1 WHERE id=?2 AND coins>=?1').bind(s.price,me).run();
+    if(!paid.meta.changes)return {error:'Tanga yetarli emas'};
+    const got=await db.prepare('INSERT OR IGNORE INTO owns(uid,skin) VALUES(?,?)').bind(me,s.id).run();
+    if(!got.meta.changes){await db.prepare('UPDATE users SET coins=coins+? WHERE id=?').bind(s.price,me).run();return {error:'Bu sizda bor'};}
+    if(s.owner){
+      await db.prepare('UPDATE users SET coins=COALESCE(coins,0)+? WHERE id=?').bind(s.price,s.owner).run();
+      await tg(env,'sendMessage',{chat_id:s.owner,text:`馃挵 ${name} "${s.name}" toshingizni sotib oldi. +${s.price} tanga`});
+    }
+    return skinList(db,me,s.kind);
+  }
+  if(a=='equip'){
+    const s=await findSkin(db,q.skin); if(!s)return {error:'Dizayn topilmadi'};
+    if(!(s.price==0||s.owner==me||await db.prepare('SELECT 1 AS x FROM owns WHERE uid=? AND skin=?').bind(me,s.id).first()))return {error:'Avval sotib oling'};
+    await db.prepare(`UPDATE users SET ${s.kind=='x'?'cskin':'skin'}=? WHERE id=?`).bind(s.id,me).run();
+    return skinList(db,me,s.kind);
+  }
+  if(a=='publish'){
+    const spec=cleanSpec(q.spec),title=String(q.title||'').trim().slice(0,30),price=Math.round(Number(q.price));
+    if(!spec||!title)return {error:'Nom va dizaynni tanlang'};
+    if(!(price>=100&&price<=20000))return {error:'Narx 100 dan 20000 gacha bo\'lsin'};
+    if((await db.prepare('SELECT COUNT(*) AS n FROM skins WHERE owner=? AND at>?').bind(me,Date.now()-86400000).first()).n>=10)return {error:'Kuniga 10 tagacha tosh chiqarish mumkin'};
+    const id='u'+crypto.randomUUID().slice(0,8);
+    await db.prepare('INSERT INTO skins(id,kind,owner,name,spec,price,at) VALUES(?,?,?,?,?,?,?)').bind(id,KIND(q.kind),me,title,JSON.stringify(spec),price,Date.now()).run();
+    return {ok:1};
+  }
+  if(a=='skindel'){
+    if(!await isBoss())return {error:"Ruxsat yo'q"};
+    await db.prepare('UPDATE skins SET hidden=1 WHERE id=?').bind(String(q.skin)).run(); return {ok:1};
+  }
+  if(a=='chat'||a=='say'){
+    const room=String(q.room||'all');
+    if(room!='all'){const x=await game(db,room);if(!x||(x.w!=me&&x.k!=me))return {error:"Ruxsat yo'q"};}
+    if(a=='say'){
+      const text=String(q.text||'').trim().slice(0,200);
+      if(!text)return {error:"Xabar bo'sh"};
+      if(await db.prepare('SELECT 1 AS x FROM msgs WHERE uid=? AND at>?').bind(me,Date.now()-1500).first())return {error:'Juda tez yozyapsiz'};
+      await db.prepare('INSERT INTO msgs(room,uid,text,at) VALUES(?,?,?,?)').bind(room,me,text,Date.now()).run();
+      if(room!='all')return view(db,room,me);
+    }
+    const list=(await all(db,'SELECT m.id,m.uid,m.text,m.at,u.name,u.photo FROM msgs m JOIN users u ON u.id=m.uid WHERE m.room=? ORDER BY m.id DESC LIMIT 60',room)).reverse();
+    return {me,admin:await isBoss(),list};
+  }
+  if(a=='chatdel'){
+    if(!await isBoss())return {error:"Ruxsat yo'q"};
+    await db.prepare('DELETE FROM msgs WHERE id=?').bind(Number(q.mid)).run(); return {ok:1};
+  }
+  if(a=='race'){
+    if(!await isBoss())return {error:'Musobaqani faqat bot egasi boshqaradi'};
+    if(q.stop){await db.prepare('DELETE FROM races WHERE kind=?').bind(KIND(q.kind)).run();return {ok:1};}
+    const title=String(q.title||'').trim().slice(0,60),prize=String(q.prize||'').trim().slice(0,150),hours=Math.max(1,Math.min(720,Number(q.hours)||0));
+    if(!title||!prize)return {error:"Nomi va sovg'ani yozing"};
+    await db.prepare('DELETE FROM races WHERE kind=?').bind(KIND(q.kind)).run();
+    await db.prepare('INSERT INTO races VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID().slice(0,8),KIND(q.kind),title,prize,Date.now(),Date.now()+hours*3600000).run();
+    return {ok:1};
+  }
+  if(a=='tours')return {admin:await isBoss(),now:Date.now(),list:await tourList(db,me)};
   if(a=='tour')return tour(db,me,String(q.id));
   if(a=='tcreate'||a=='tdelete'){
-    if(!mem.admin)return {error:'Turnirni faqat bot egasi boshqaradi'};
+    if(!await isBoss())return {error:'Turnirni faqat bot egasi boshqaradi'};
     if(a=='tdelete'){await db.batch([db.prepare('DELETE FROM tours WHERE id=?').bind(String(q.id)),db.prepare('DELETE FROM tp WHERE tid=?').bind(String(q.id))]);return {ok:1};}
     const title=String(q.title||'').trim().slice(0,60),prize=String(q.prize||'').trim().slice(0,100);
     if(!title||!prize)return {error:'Nomi va yutuqni yozing'};
     const id=crypto.randomUUID().slice(0,8),begins=Date.now()+Math.max(0,Math.min(10080,Number(q.after)||0))*60000;
-    await db.prepare('INSERT INTO tours VALUES(?,?,?,?,?,?,?)').bind(id,KIND(q.kind),title,prize,mins(q.minutes),begins,begins+Math.max(10,Math.min(10080,Number(q.long)||60))*60000).run();
+    const p2=String(q.prize2||'').trim().slice(0,100),p3=String(q.prize3||'').trim().slice(0,100);
+    await db.prepare('INSERT INTO tours(id,kind,title,prize,minutes,begins,ends,prize2,prize3) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,KIND(q.kind),title,prize,mins(q.minutes),begins,begins+Math.max(10,Math.min(10080,Number(q.long)||60))*60000,p2,p3).run();
     return tour(db,me,id);
   }
   if(a=='tjoin'){
@@ -394,6 +543,11 @@ async function api(env,q,origin){
     await join(db,g,me);
   }
   const side=g.w==me?'w':g.k==me?'k':null;
+  if(a=='offer'&&side&&g.status=='play'&&!g.offer)await db.prepare('UPDATE games SET offer=? WHERE id=?').bind(side,g.id).run();
+  if(a=='answer'&&side&&g.status=='play'&&g.offer==other(side)){
+    if(q.yes){g.status='done';g.winner='draw';await save(db,g);}
+    else await db.prepare('UPDATE games SET offer=NULL WHERE id=?').bind(g.id).run();
+  }
   if(a=='state'&&side&&g.status=='wait')
     await db.prepare("UPDATE games SET last=? WHERE id=? AND status='wait'").bind(Date.now(),g.id).run();
   if(a=='resign'&&side){
