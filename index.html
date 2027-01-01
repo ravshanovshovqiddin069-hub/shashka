@@ -159,6 +159,8 @@ nav button span{filter:drop-shadow(0 0 5px #38d6ff)}nav .sel{background:linear-g
 .stories{padding:12px 4px 10px;margin-bottom:6px;scrollbar-width:none}.stories>div{width:70px}
 .stories .av{width:58px;height:58px;border:2px solid #0b0e18;box-shadow:0 0 0 3px #ff3cac,0 0 14px #ff3caccc}.stories .av.on::after{right:1px;bottom:1px}
 .stories .mut{display:none}
+.av.busy{overflow:visible;position:relative}.av.busy img{border-radius:50%}
+.gameb{position:absolute;right:-5px;top:-4px;font-size:14px;line-height:1;font-style:normal;background:#0b0e18;border:1px solid #ffc93c;border-radius:50%;padding:2px;z-index:2}
 
 </style>
 </head>
@@ -232,6 +234,7 @@ nav button span{filter:drop-shadow(0 0 5px #38d6ff)}nav .sel{background:linear-g
     <button class="btn ghost" id="mboard">🟫 Doskalar</button>
     <button class="btn ghost" id="effects">👑 Damka effektlari</button>
     <button class="btn ghost hide" data-page="requests" id="mreq">📥 Pul so'rovlari</button>
+    <button class="btn ghost hide" id="botsw"></button>
     <div id="admins" class="hide"><h3>👮 Adminlar</h3><div class="mut" style="margin:0 4px 8px">Admin qo'shish: o'yinchi ustiga bosing → «Admin qilish»</div><div id="alist"></div></div></div>
   <button class="btn" id="challenge">📞 O'yin taklif qilish</button>
   <button class="btn ghost hide" id="admbtn"></button>
@@ -513,7 +516,7 @@ const fail=e=>{if(e.message!='gate')(W.showAlert?W.showAlert(e.message):alert(e.
 function el(tag,cls,...kids){const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e;}
 function avatar(u){
   const bot=Number(u.id)<0,a=el('div','av'+(u.online||bot||u.seen>Date.now()-60000?' on':'')+(H?.champs?.includes(u.id)?' crown':'')+(bot?' bot':''),[...(u.name||'?')][0]);
-  const tag=bot?[el('i','botb','🤖')]:[];a.append(...tag);
+  const tag=[...(bot?[el('i','botb','🤖')]:[]),...(u.busy?[el('i','gameb','🎮')]:[])];if(u.busy)a.classList.add('busy');a.append(...tag);
   if(u.photo){const i=new Image();i.onload=()=>a.replaceChildren(i,...tag);i.src=u.photo;}
   return a;
 }
@@ -560,7 +563,8 @@ function render(){
     return link(el('div','card'+(i?'':' first'),el('div','num',['🥇','🥈','🥉'][i]),avatar(t),el('div','name',t.name),el('div','num',String(t.rating))),t.id);}));
   $('list').replaceChildren(...H.top.slice(3).map((t,i)=>person(t,(titleOf(t.inv)?'🎖 '+titleOf(t.inv)+' · ':'')+level(t.rating)+' · '+t.wins+" g'alaba",el('b','',String(t.rating)),el('b','mut',String(i+4)))));
   $('mine').replaceChildren(el('div','row',avatar(u),el('div','grow',el('b','',"Sizning o'rningiz"),el('div','mut',KN_[kind]+' reytingi '+(kind=='x'?u.crating:u.rating))),el('div','big','#'+H.rank)));
-  const fr=f=>person(f,(f.online?'Onlayn':'Oflayn')+' · '+rates(f),el('b','mut','›'));
+  const fr=f=>person(f,(f.busy?"🎮 O'ynamoqda":f.online?'Onlayn':'Oflayn')+' · '+rates(f),el('b','mut','›'));
+  $('botsw').classList.toggle('hide',!H.owner);$('botsw').textContent='🤖 Botlar: '+(H.botsOn?"yoqilgan (o'chirish)":"o'chirilgan (yoqish)");
   fill('flist',H.friends,fr,"Hozircha do'st yo'q. Taklif yuboring.");
   if(pickMode=='online')fill('picklist',H.online,o=>fr({...o,online:true}),"Hozircha onlayn o'yinchi yo'q");
   else fill('picklist',H.friends,fr,"Hozircha do'st yo'q. Havola orqali chaqiring.");
@@ -590,7 +594,8 @@ async function profile(id,self){
     $('av3').replaceChildren(avatar(P));$('nm3').textContent=P.name;
     $('st3').textContent=(P.online?'🟢 Onlayn':'Oflayn')+' · ◆ '+level(Math.max(P.stats.s.rating,P.stats.x.rating))+(titleOf(P.invited.length)?' · 🎖 '+titleOf(P.invited.length):'');
     $('urates').replaceChildren(stat(P.stats.s.rating,'⛀ Shashka'),stat(P.stats.x.rating,'♞ Shaxmat'));
-    $('challenge').classList.toggle('hide',who==null);$('ask').classList.add('hide');
+    $('challenge').classList.toggle('hide',who==null);
+    $('challenge').disabled=!!P.busy;$('challenge').textContent=P.busy?"🎮 O'ynamoqda":"📞 O'yin taklif qilish";$('ask').classList.add('hide');
     $('invite2').classList.toggle('hide',who!=null);$('menu').classList.toggle('hide',who!=null);
     $('admbtn').classList.toggle('hide',!(who!=null&&who>0&&H?.owner));
     $('admbtn').textContent=P.isAdmin?'❌ Adminlikdan olish':'👮 Admin qilish';
@@ -1325,6 +1330,7 @@ $('pgback').onclick=()=>{clearStars();const p=PARENT[pg];
   if(pg=='gift'){profile(lastArg.gift.id);return;}
   if(p=='profile'||p=='friends')go(p);else if(p)page(p,lastArg[p]);else go('home');};
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page,b.dataset.arg));
+$('botsw').onclick=async()=>{if(sending)return;sending=true;try{await api('bots',{on:H.botsOn?0:1});await load();}catch(e){fail(e);}sending=false;};
 $('msgs').onclick=$('tochat').onclick=()=>page('inbox');
 
 // ===== Telegram uslubidagi suhbat oynasi =====
