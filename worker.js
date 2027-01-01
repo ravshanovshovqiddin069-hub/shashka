@@ -790,14 +790,19 @@ async function findSkin(db,id){
   return db.prepare('SELECT * FROM skins WHERE id=? AND hidden=0').bind(String(id)).first();
 }
 const WHEEL=[{c:10,p:18},{c:20,p:16},{c:30,p:14},{c:40,p:12},{c:50,p:9},{c:60,p:7},{c:70,p:5},{s:3,p:6},{s:5,p:3},{r:10,p:10}];
+// hozir o'ynayotganlar (soati tugamagan o'yinlar)
+const BUSY="status='play' AND last+CASE turn WHEN 'w' THEN tw ELSE tk END>";
+const playing=async(db,id)=>id>0&&!!await db.prepare('SELECT 1 AS x FROM games WHERE '+BUSY+'? AND (w=? OR k=?)').bind(Date.now(),id,id).first();
+const botsOn=async db=>await kvGet(db,'bots')!=='0';
 async function home(db,me,kind,admin){
   const c=col(kind),since=Date.now()-60000,u=await user(db,me);
-  const rank=(await db.prepare(`SELECT COUNT(*)+1 AS n FROM users WHERE ${c.r}>?`).bind(u[c.r]).first()).n;
+  const rank=(await db.prepare(`SELECT COUNT(*)+1 AS n FROM users WHERE id>0 AND ${c.r}>?`).bind(u[c.r]).first()).n;
   return {...await extras(db,me),bot:BOT,me,admin,user:u,rank,spun:u.wheel==today(),
     race:await raceOf(db,kind,me),board:(BOARDS.find(b=>b.id==u.board)||BOARDS[0]).spec,skins:{s:await specOf(db,'s',u.skin),x:await specOf(db,'x',u.cskin)},
     count:(await db.prepare('SELECT COUNT(*) AS n FROM users WHERE id>0 AND seen>?').bind(since).first()).n,
-    online:await all(db,'SELECT id,name,photo,rating,crating FROM users WHERE seen>? AND id!=? ORDER BY rating DESC LIMIT 20',since,me),
-    top:await all(db,`SELECT id,name,photo,seen,(SELECT COUNT(*) FROM refs WHERE ref=users.id AND paid=1) AS inv,${c.r} AS rating,${c.w} AS wins FROM users ORDER BY ${c.r} DESC,${c.w} DESC,id LIMIT 50`),
+    botsOn:await botsOn(db),
+    online:(await all(db,`SELECT id,name,photo,rating,crating,(id>0 AND EXISTS(SELECT 1 FROM games WHERE ${BUSY}?1 AND (w=users.id OR k=users.id))) AS busy FROM users WHERE (id>0 AND seen>?2 AND id!=?3) OR (id<0 AND ?4=1) ORDER BY (id<0) DESC,rating DESC LIMIT 24`,Date.now(),since,me,(await botsOn(db))?1:0)),
+    top:await all(db,`SELECT id,name,photo,seen,(SELECT COUNT(*) FROM refs WHERE ref=users.id AND paid=1) AS inv,${c.r} AS rating,${c.w} AS wins FROM users WHERE id>0 ORDER BY ${c.r} DESC,${c.w} DESC,id LIMIT 50`),
     recent:await history(db,me,5),
     friends:(await friendList(db,me))
       .map(f=>({...f,online:f.seen>since})),
@@ -862,7 +867,7 @@ async function api(env,q,origin){
     await award(env);
     if(mem.admin)await kvSet(db,'owner',String(me));
     await kvSet(db,'origin',origin);
-    await db.prepare('UPDATE users SET seen=? WHERE id<0').bind(Date.now()).run();
+    await db.prepare('UPDATE users SET seen=? WHERE id<0').bind(await botsOn(db)?Date.now():0).run();
     for(const x of await all(db,"SELECT id FROM games WHERE status='play' AND k<0 AND w=?",me))await timeout(db,await game(db,x.id));
     const h=await home(db,me,KIND(q.kind),await isBoss());
     h.link=await linkBase(env);
@@ -871,7 +876,7 @@ async function api(env,q,origin){
     return h;
   }
   if(a=='ping')return {calls:await incoming(db,me)};
-  if(a=='player'){const p=await profile(db,Number(q.id)||me);if(!p.error)Object.assign(p,await social(db,me,p.id));if(mem.admin&&!p.error)p.isAdmin=!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(p.id).first();return p;}
+  if(a=='player'){const p=await profile(db,Number(q.id)||me);if(!p.error)Object.assign(p,await social(db,me,p.id),{busy:await playing(db,p.id)});if(mem.admin&&!p.error)p.isAdmin=!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(p.id).first();return p;}
   if(a=='setadmin'){
     if(!mem.admin)return {error:"Adminlarni faqat bot egasi tayinlaydi"};
     const id=Number(q.id);
@@ -884,6 +889,12 @@ async function api(env,q,origin){
   }
   if(a=='mgstart'||a=='mgprog'||a=='mgtop')return mini(db,q,me);
   if(MORE.includes(a))return more(env,q,me,name,isBoss);
+  if(a=='bots'){
+    if(!mem.admin)return {error:"Faqat bot egasi uchun"};
+    await kvSet(db,'bots',q.on?'1':'0');
+    await db.prepare('UPDATE users SET seen=? WHERE id<0').bind(q.on?Date.now():0).run();
+    return {ok:1};
+  }
   if(a=='history')return {list:await history(db,Number(q.id)||me,50)};
   if(a=='spin'){
     let r=await db.prepare('UPDATE users SET wheel=?1 WHERE id=?2 AND (wheel IS NULL OR wheel!=?1)').bind(today(),me).run();
@@ -1066,7 +1077,8 @@ async function api(env,q,origin){
   }
   if(a=='challenge'){
     const to=Number(q.to);
-    if(to==me||!await user(db,to))return {error:"O'yinchi topilmadi"};
+    if(to==me||!await user(db,to)||(to<0&&!await botsOn(db)))return {error:"O'yinchi topilmadi"};
+    if(await playing(db,to))return {error:"U hozir o'ynamoqda"};
     if(await db.prepare('SELECT 1 AS x FROM calls c JOIN games g ON g.id=c.game WHERE g.w=? AND c.target=? AND c.at>?').bind(me,to,Date.now()-20000).first())
       return {error:"Biroz kuting, taklif hozirgina yuborildi"};
     const id=await create(db,me,q.minutes,0,q.kind,null,casual);
@@ -1101,7 +1113,8 @@ async function api(env,q,origin){
   if(a=='state'&&side&&g.status=='wait'&&!g.tid){
     const call=await callOf(db,g.id),age=Date.now()-(g.at||0);
     let bot=null;
-    if(call&&call.target<0&&age>1500)bot=call.target;
+    if(!await botsOn(db)){}
+    else if(call&&call.target<0&&age>1500)bot=call.target;
     else if(g.open&&!call){
       const u=await user(db,me),newbie=u.wins+u.losses+u.draws+u.cwins+u.closses+u.cdraws<5;
       if(age>(newbie?3000:8000))bot=BOTS[Math.random()*BOTS.length|0].id;
