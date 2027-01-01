@@ -282,7 +282,8 @@ async function extras(db,me){
 async function social(db,me,id){
   const f=await db.prepare('SELECT * FROM friends WHERE (a=?1 AND b=?2) OR (a=?2 AND b=?1)').bind(me,id).first();
   const state=await isFriend(db,me,id)?'ok':f?.status=='req'?(f.a==me?'sent':'got'):'none';
-  return {friend:state,likes:(await db.prepare('SELECT COUNT(*) AS n FROM likes WHERE target=?').bind(id).first()).n,
+  return {blocked:!!await db.prepare('SELECT 1 AS x FROM blocks WHERE uid=? AND target=?').bind(me,id).first(),
+    watch:await (async()=>{if(id<=0||id==me)return null;const g=await db.prepare('SELECT * FROM games WHERE '+BUSY+'? AND (w=?2 OR k=?2) AND k IS NOT NULL ORDER BY last DESC').bind(Date.now(),id).first();return g&&g.w!=me&&g.k!=me&&await canWatch(db,me,g)?g.id:null;})(),friend:state,likes:(await db.prepare('SELECT COUNT(*) AS n FROM likes WHERE target=?').bind(id).first()).n,
     flowers:await all(db,"SELECT item,COUNT(*) AS n FROM gifts WHERE dst=? AND type='flower' GROUP BY item",id),
     champ:(await champs(db)).includes(id)};
 }
@@ -350,6 +351,7 @@ async function more(env,q,me,name,isBoss){
     const row=await db.prepare('SELECT * FROM friends WHERE (a=?1 AND b=?2) OR (a=?2 AND b=?1)').bind(me,to).first();
     const set=(x,y,s)=>db.batch([db.prepare('DELETE FROM friends WHERE (a=?1 AND b=?2) OR (a=?2 AND b=?1)').bind(x,y),db.prepare('INSERT INTO friends(a,b,status) VALUES(?,?,?)').bind(x,y,s)]);
     if(q.op=='add'){
+      if(await blocked(db,me,to))return {error:'Bu foydalanuvchi bilan aloqa bloklangan'};
       if(await isFriend(db,me,to))return {ok:1};
       if(row?.status=='req'){if(row.a!=me){await set(to,me,'ok');await note(to,`\ud83e\udd1d ${name} do'stlik so'rovingizni qabul qildi`);}return {ok:1};}
       await set(me,to,'req');await note(to,`\ud83d\udc4b ${name} siz bilan do'stlashmoqchi. Ilovada \u00abDo'stlar\u00bb bo'limidan javob bering.`);
@@ -370,6 +372,8 @@ async function more(env,q,me,name,isBoss){
     const friend=await isFriend(db,me,to);
     if(a=='dmsend'){
       const text=String(q.text||'').trim().slice(0,200); if(!text)return {error:"Xabar bo'sh"};
+      if(await muted(db,me))return {error:'Sizga xabar yuborish cheklangan'};
+      if(await blocked(db,me,to))return {error:'Bu foydalanuvchi bilan aloqa bloklangan'};
       if(!friend&&(await db.prepare('SELECT COUNT(*) AS n FROM dm WHERE src=? AND dst=?').bind(me,to).first()).n>=3)return {error:"Do'st bo'lmaganga 3 ta xabar yuborish mumkin. Avval do'stlashing."};
       if(to>0&&!await pay(db,me,DMFEE))return {error:'Tanga yetarli emas (1 xabar = 1 tanga)'};
       const unread=await db.prepare('SELECT 1 AS x FROM dm WHERE src=? AND dst=? AND seen=0').bind(me,to).first();
@@ -382,6 +386,7 @@ async function more(env,q,me,name,isBoss){
   }
   if(a=='gift'){
     const u=await user(db,to); if(!u||to==me)return {error:"O'yinchi topilmadi"};
+    if(await muted(db,me)||await blocked(db,me,to))return {error:"Sovg'a yuborib bo'lmaydi"};
     const add=(type,item)=>db.prepare('INSERT INTO gifts(src,dst,type,item,at) VALUES(?,?,?,?,?)').bind(me,to,type,item,Date.now()).run();
     if(q.type=='flower'){
       const f=FLOWERS[q.item]; if(!f)return {error:'Gul topilmadi'};
@@ -524,6 +529,95 @@ async function mini(db,q,me){
   if(score&&score<=lines*400+secs*60)await db.prepare('INSERT INTO best(uid,game,score) VALUES(?,?,?) ON CONFLICT(uid,game) DO UPDATE SET score=MAX(score,excluded.score)').bind(me,s.game,score).run();
   return {got,earned:await earned(),cap:MGCAP};
 }
+
+// ===== bloklash, shikoyat, jonli tomosha, qayta ko'rish, kunlik sovg'a, panel =====
+const blocked=async(db,a,b)=>!!await db.prepare('SELECT 1 AS x FROM blocks WHERE (uid=?1 AND target=?2) OR (uid=?2 AND target=?1)').bind(a,b).first();
+const muted=async(db,id)=>!!(await db.prepare('SELECT muted FROM users WHERE id=?').bind(id).first())?.muted;
+const GIFTDAY=[10,15,20,25,30,40,60];
+const dayName=back=>new Date(Date.now()+5*3600000-back*86400000).toISOString().slice(0,10);
+function dailyGift(u){
+  const ready=u.dg!=dayName(0),streak=u.dg==dayName(1)||!ready?u.dgn||0:0;
+  return {ready,streak,day:ready?streak%7+1:(streak-1)%7+1,amount:GIFTDAY[ready?streak%7:(streak-1+7)%7]};
+}
+const canWatch=async(db,me,g)=>!!g.tid||await isFriend(db,me,g.w)||await isFriend(db,me,g.k);
+async function watchView(db,g){
+  const B=JSON.parse(g.board),a=await user(db,g.w),b=await user(db,g.k),c=col(g.kind),x=g.kind=='x',hi=b[c.r]>a[c.r]?b:a;
+  return {watch:true,id:g.id,kind:KIND(g.kind),side:'w',status:g.status,turn:g.turn,winner:g.winner,ver:g.ver,lm:g.lm?JSON.parse(g.lm):null,
+    board:x?B.b:B,check:x&&g.status=='play'&&inCheck(B.b,g.turn),tw:Math.max(0,left(g,'w')),tk:Math.max(0,left(g,'k')),moves:[],chat:[],
+    look:{skin:await specOf(db,x?'x':'s',x?hi.cskin:hi.skin),board:(BOARDS.find(v=>v.id==hi.board)||BOARDS[0]).spec},fx:{w:a.fx,k:b.fx},
+    w:{name:a.name,rating:a[c.r]},k:{name:b.name,rating:b[c.r],bot:b.id<0}};
+}
+// hammaga xabar: har chaqiruvda 30 tadan (Cloudflare cheklovi)
+async function broadcastStep(env){
+  const db=env.DB,raw=await kvGet(db,'bc'); if(!raw)return null;
+  const bc=JSON.parse(raw); if(bc.done)return bc;
+  const list=await all(db,'SELECT id FROM users WHERE id>? ORDER BY id LIMIT 30',bc.last);
+  if(!list.length)bc.done=true;
+  else{
+    bc.last=list.at(-1).id;
+    await kvSet(db,'bc',JSON.stringify(bc)); // takror yubormaslik uchun avval belgilaymiz
+    for(const u of list){const r=await tg(env,'sendMessage',{chat_id:u.id,text:bc.text});if(r.ok)bc.sent++;bc.tried++;}
+  }
+  await kvSet(db,'bc',JSON.stringify(bc));
+  return bc;
+}
+const PLUS=['block','report','live','watch','replay','claim','panel','bc','bcstep','repdone','mute'];
+async function plus(env,q,me,name,mem){
+  const db=env.DB,a=q.action,to=Number(q.to);
+  if(a=='block'){
+    if(to==me||!await user(db,to))return {error:"O'yinchi topilmadi"};
+    if(q.on)await db.batch([db.prepare('INSERT OR IGNORE INTO blocks(uid,target) VALUES(?,?)').bind(me,to),
+      db.prepare('DELETE FROM friends WHERE (a=?1 AND b=?2) OR (a=?2 AND b=?1)').bind(me,to),db.prepare("INSERT INTO friends(a,b,status) VALUES(?,?,'no')").bind(me,to)]);
+    else await db.prepare('DELETE FROM blocks WHERE uid=? AND target=?').bind(me,to).run();
+    return {ok:1};
+  }
+  if(a=='report'){
+    const u=await user(db,to),text=String(q.text||'').trim().slice(0,300);
+    if(!u||to==me||to<0)return {error:"O'yinchi topilmadi"};
+    if(!text)return {error:'Shikoyat sababini yozing'};
+    if((await db.prepare('SELECT COUNT(*) AS n FROM reports WHERE src=? AND at>?').bind(me,Date.now()-86400000).first()).n>=5)return {error:'Bugun 5 ta shikoyat yubordingiz'};
+    await db.prepare('INSERT INTO reports(src,dst,text,at,done) VALUES(?,?,?,?,0)').bind(me,to,text,Date.now()).run();
+    const o=await kvGet(db,'owner');
+    if(o)await tg(env,'sendMessage',{chat_id:Number(o),text:`\u26a0\ufe0f Shikoyat\nKimdan: ${name} (${me})\nKimga: ${u.name} (${to})\nSabab: ${text}`});
+    return {ok:1};
+  }
+  if(a=='live'){
+    const rows=await all(db,'SELECT g.id,g.kind,g.tid,g.w,g.k,x.name AS wn,y.name AS kn FROM games g JOIN users x ON x.id=g.w JOIN users y ON y.id=g.k WHERE '+BUSY+'? AND g.w!=?2 AND g.k!=?2 ORDER BY g.last DESC LIMIT 60',Date.now(),me);
+    const list=[];for(const g of rows)if(await canWatch(db,me,g))list.push(g);
+    return {list};
+  }
+  if(a=='watch'||a=='replay'){
+    const g=await game(db,q.id); if(!g||!g.k)return {error:"O'yin topilmadi"};
+    await timeout(db,g);
+    if(a=='watch'){if(!await canWatch(db,me,g))return {error:"Faqat do'stlar va turnir o'yinlarini kuzatish mumkin"};return watchView(db,g);}
+    if(g.status!='done')return {error:"O'yin hali tugamagan"};
+    if(!g.hist)return {error:"Bu o'yinda saqlangan yurish yo'q"};
+    const x=await user(db,g.w),y=await user(db,g.k);
+    return {kind:KIND(g.kind),hist:JSON.parse(g.hist),w:x.name,k:y.name,winner:g.winner};
+  }
+  if(a=='claim'){
+    const u=await user(db,me),d=dailyGift(u); if(!d.ready)return {error:'Bugungi sovg\'ani olgansiz'};
+    const r=await db.prepare('UPDATE users SET dg=?1,dgn=?2,coins=COALESCE(coins,0)+?3 WHERE id=?4 AND (dg IS NULL OR dg!=?1)').bind(dayName(0),d.streak+1,d.amount,me).run();
+    if(!r.meta.changes)return {error:'Bugungi sovg\'ani olgansiz'};
+    return {amount:d.amount};
+  }
+  // faqat bot egasi
+  if(!mem.admin)return {error:'Faqat bot egasi uchun'};
+  if(a=='bc'){
+    const text=String(q.text||'').trim().slice(0,1000); if(!text)return {error:'Xabar matnini yozing'};
+    const old=JSON.parse(await kvGet(db,'bc')||'null'); if(old&&!old.done)return {error:'Oldingi xabar hali yuborilmoqda'};
+    await kvSet(db,'bc',JSON.stringify({text,last:0,sent:0,tried:0,done:false}));
+    return {bc:await broadcastStep(env)};
+  }
+  if(a=='bcstep')return {bc:await broadcastStep(env)};
+  if(a=='repdone')await db.prepare('UPDATE reports SET done=1 WHERE id=?').bind(Number(q.rid)).run();
+  if(a=='mute'){if(to==me||to<0)return {error:"Bo'lmaydi"};await db.prepare('UPDATE users SET muted=? WHERE id=?').bind(q.on?1:0,to).run();}
+  const n=async(s,...v)=>(await db.prepare(s).bind(...v).first()).n,day=dayStart();
+  return {users:await n('SELECT COUNT(*) AS n FROM users WHERE id>0'),today:await n('SELECT COUNT(*) AS n FROM users WHERE id>0 AND seen>=?',day),
+    fresh:await n('SELECT COUNT(*) AS n FROM users WHERE id>0 AND joined>=?',day),online:await n('SELECT COUNT(*) AS n FROM users WHERE id>0 AND seen>?',Date.now()-60000),
+    games:await n("SELECT COUNT(*) AS n FROM games WHERE status='done' AND k IS NOT NULL AND last>=?",day),bc:JSON.parse(await kvGet(db,'bc')||'null'),
+    reports:await all(db,'SELECT r.id,r.text,r.at,r.dst,r.src,x.name AS sn,y.name AS dn,y.muted FROM reports r JOIN users x ON x.id=r.src JOIN users y ON y.id=r.dst WHERE r.done=0 ORDER BY r.id DESC LIMIT 40')};
+}
 const enc=new TextEncoder();
 async function hmac(key,msg){
   const k=await crypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -572,7 +666,9 @@ async function tables(db){
     'mg(id TEXT PRIMARY KEY,uid INTEGER,game TEXT,at INTEGER,lines INTEGER DEFAULT 0)',
     'best(uid INTEGER,game TEXT,score INTEGER,PRIMARY KEY(uid,game))',
     'ctour(id TEXT PRIMARY KEY,kind TEXT,title TEXT,p1 TEXT,p2 TEXT,p3 TEXT,begins INTEGER,ends INTEGER)',
-    'ctm(tid TEXT,cid TEXT,PRIMARY KEY(tid,cid))'
+    'ctm(tid TEXT,cid TEXT,PRIMARY KEY(tid,cid))',
+    'blocks(uid INTEGER,target INTEGER,PRIMARY KEY(uid,target))',
+    'reports(id INTEGER PRIMARY KEY AUTOINCREMENT,src INTEGER,dst INTEGER,text TEXT,at INTEGER,done INTEGER DEFAULT 0)'
   ].map(t=>db.prepare('CREATE TABLE IF NOT EXISTS '+t)));
   // eski bazaga yangi ustunlar (bor bo'lsa xato beradi va o'tkazib yuboriladi)
   for(const c of ['users ADD COLUMN crating INTEGER DEFAULT 1000','users ADD COLUMN cwins INTEGER DEFAULT 0','users ADD COLUMN closses INTEGER DEFAULT 0',
@@ -580,7 +676,7 @@ async function tables(db){
     'users ADD COLUMN wheel TEXT','games ADD COLUMN kind TEXT DEFAULT \'s\'','games ADD COLUMN tid TEXT','refs ADD COLUMN paid INTEGER DEFAULT 1',
     'users ADD COLUMN coins INTEGER DEFAULT 0','users ADD COLUMN spins INTEGER DEFAULT 0','users ADD COLUMN wc INTEGER DEFAULT 0','users ADD COLUMN skin TEXT','users ADD COLUMN cskin TEXT',
     'games ADD COLUMN lm TEXT','games ADD COLUMN offer TEXT','games ADD COLUMN st TEXT','games ADD COLUMN pw INTEGER','games ADD COLUMN pk INTEGER',
-    'tours ADD COLUMN prize2 TEXT','tours ADD COLUMN prize3 TEXT','users ADD COLUMN board TEXT','users ADD COLUMN sup TEXT','games ADD COLUMN ws INTEGER','games ADD COLUMN ks INTEGER','games ADD COLUMN casual INTEGER DEFAULT 0','users ADD COLUMN fx TEXT','users ADD COLUMN rem INTEGER','users ADD COLUMN remn INTEGER DEFAULT 0','daily ADD COLUMN mgc INTEGER DEFAULT 0','games ADD COLUMN at INTEGER'])
+    'tours ADD COLUMN prize2 TEXT','tours ADD COLUMN prize3 TEXT','users ADD COLUMN board TEXT','users ADD COLUMN sup TEXT','games ADD COLUMN ws INTEGER','games ADD COLUMN ks INTEGER','games ADD COLUMN casual INTEGER DEFAULT 0','users ADD COLUMN fx TEXT','users ADD COLUMN rem INTEGER','users ADD COLUMN remn INTEGER DEFAULT 0','daily ADD COLUMN mgc INTEGER DEFAULT 0','games ADD COLUMN at INTEGER','games ADD COLUMN hist TEXT','users ADD COLUMN muted INTEGER DEFAULT 0','users ADD COLUMN dg TEXT','users ADD COLUMN dgn INTEGER DEFAULT 0','users ADD COLUMN joined INTEGER'])
     try{await db.prepare('ALTER TABLE '+c).run();}catch(e){}
   for(const b of BOTS)await db.prepare('INSERT OR IGNORE INTO users(id,name,photo,rating,peak,crating,cpeak,seen) VALUES(?,?,?,?,?,?,?,?)').bind(b.id,b.name,b.photo,b.rating,b.rating,b.crating,b.crating,Date.now()).run();
   ready=true;
@@ -609,8 +705,8 @@ async function save(db,g){
     g.pk=draw?st.k.draw:g.winner=='k'?st.k.win:-st.k.lose;
     g.delta=Math.abs(g.winner=='k'?g.pk:g.pw);
   }
-  const res=await db.prepare('UPDATE games SET k=?,board=?,turn=?,tw=?,tk=?,last=?,status=?,winner=?,delta=?,quiet=?,lm=?,st=?,pw=?,pk=?,offer=NULL,ver=ver+1 WHERE id=? AND ver=?')
-    .bind(g.k,g.board,g.turn,g.tw,g.tk,g.last,g.status,g.winner,g.delta,g.quiet,g.lm??null,g.st??null,g.pw??null,g.pk??null,g.id,g.ver).run();
+  const res=await db.prepare('UPDATE games SET k=?,board=?,turn=?,tw=?,tk=?,last=?,status=?,winner=?,delta=?,quiet=?,lm=?,st=?,pw=?,pk=?,hist=?,offer=NULL,ver=ver+1 WHERE id=? AND ver=?')
+    .bind(g.k,g.board,g.turn,g.tw,g.tk,g.last,g.status,g.winner,g.delta,g.quiet,g.lm??null,g.st??null,g.pw??null,g.pk??null,g.hist??null,g.id,g.ver).run();
   if(!res.meta.changes)return false;
   g.ver++;
   if(!done)return true;
@@ -698,7 +794,7 @@ async function view(db,id,me){
   const chat=(await all(db,'SELECT id,uid,text,at FROM msgs WHERE room=? ORDER BY id DESC LIMIT 30',g.id)).reverse();
   const hi=b&&b[c.r]>a[c.r]?b:a,x=g.kind=='x';
   const look={name:hi.name,skin:await specOf(db,x?'x':'s',x?hi.cskin:hi.skin),board:(BOARDS.find(v=>v.id==hi.board)||BOARDS[0]).spec};
-  return {me,chat,look,casual:!!g.casual,fx:{w:a.fx,k:b?.fx},offer:g.offer,lm:g.lm?JSON.parse(g.lm):null,stake:st&&st[side],pts:side=='w'?g.pw:g.pk,id:g.id,kind:KIND(g.kind),tid:g.tid,call:!!call,side,status:g.status,turn:g.turn,winner:g.winner,delta:g.delta,open:g.open,ver:g.ver,
+  return {me,minutes:g.minutes,opp:side=='w'?g.k:g.w,chat,look,casual:!!g.casual,fx:{w:a.fx,k:b?.fx},offer:g.offer,lm:g.lm?JSON.parse(g.lm):null,stake:st&&st[side],pts:side=='w'?g.pw:g.pk,id:g.id,kind:KIND(g.kind),tid:g.tid,call:!!call,side,status:g.status,turn:g.turn,winner:g.winner,delta:g.delta,open:g.open,ver:g.ver,
     board:g.kind=='x'?B.b:B,check:g.kind=='x'&&g.status=='play'&&inCheck(B.b,g.turn),
     tw:Math.max(0,left(g,'w')),tk:Math.max(0,left(g,'k')),
     w:a&&{name:a.name,rating:a[c.r]},k:b&&{name:b.name,rating:b[c.r],bot:b.id<0},
@@ -731,6 +827,8 @@ async function makeMove(db,g,side,q){
   g[side=='w'?'tw':'tk']=left(g,side); g.last=Date.now(); g.turn=other(side);
   const to=m.path[m.path.length-1],cap=chess?!!(B.b[to[0]][to[1]]||m.ep):m.cap.length>0;
   g.lm=JSON.stringify({from:m.from,path:m.path,cap});
+  const hist=g.hist?JSON.parse(g.hist):[];
+  if(hist.length<600){hist.push(m.promo?[m.from,m.path,m.promo]:[m.from,m.path]);g.hist=JSON.stringify(hist);}
   if(chess){
     const S=cApply(B,m),res=cResult(S,g.turn);
     g.board=JSON.stringify(S);
@@ -851,7 +949,7 @@ async function api(env,q,origin){
   if(!mem.ok)return {gate:CHANNEL};
   const name=nameOf(u);
   const isBoss=async()=>mem.admin||!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(me).first();
-  if(MORE.includes(a)||['home','ping','create','quick','join','challenge','spin','tjoin','tquick','say','market','buy','publish','equip','tasks','botwin','solve','support','mgstart','mgprog'].includes(a)){
+  if(MORE.includes(a)||PLUS.includes(a)||['home','ping','create','quick','join','challenge','spin','tjoin','tquick','say','market','buy','publish','equip','tasks','botwin','solve','support','mgstart','mgprog'].includes(a)){
     await db.prepare('INSERT INTO users(id,name,photo,seen,coins) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,photo=excluded.photo,seen=excluded.seen,remn=0')
       .bind(me,name,u.photo_url||null,Date.now(),WELCOME).run();
   }
@@ -869,7 +967,9 @@ async function api(env,q,origin){
     await kvSet(db,'origin',origin);
     await db.prepare('UPDATE users SET seen=? WHERE id<0').bind(await botsOn(db)?Date.now():0).run();
     for(const x of await all(db,"SELECT id FROM games WHERE status='play' AND k<0 AND w=?",me))await timeout(db,await game(db,x.id));
+    await db.prepare('UPDATE users SET joined=? WHERE id=? AND joined IS NULL AND wins+losses+draws+cwins+closses+cdraws=0').bind(Date.now(),me).run();
     const h=await home(db,me,KIND(q.kind),await isBoss());
+    h.gift=dailyGift(h.user);
     h.link=await linkBase(env);
     if(mem.admin)h.pendingWd=(await db.prepare("SELECT COUNT(*) AS n FROM wd WHERE status='wait'").first()).n;
     if(mem.admin){h.owner=true;h.admins=await all(db,'SELECT u.id,u.name,u.photo,u.rating,u.crating FROM admins a JOIN users u ON u.id=a.id');}
@@ -889,6 +989,7 @@ async function api(env,q,origin){
   }
   if(a=='mgstart'||a=='mgprog'||a=='mgtop')return mini(db,q,me);
   if(MORE.includes(a))return more(env,q,me,name,isBoss);
+  if(PLUS.includes(a))return plus(env,q,me,name,mem);
   if(a=='bots'){
     if(!mem.admin)return {error:"Faqat bot egasi uchun"};
     await kvSet(db,'bots',q.on?'1':'0');
@@ -1019,11 +1120,12 @@ async function api(env,q,origin){
     if(a=='say'){
       const text=String(q.text||'').trim().slice(0,200);
       if(!text)return {error:"Xabar bo'sh"};
+      if(await muted(db,me))return {error:'Sizga xabar yozish cheklangan'};
       if(await db.prepare('SELECT 1 AS x FROM msgs WHERE uid=? AND at>?').bind(me,Date.now()-1500).first())return {error:'Juda tez yozyapsiz'};
       await db.prepare('INSERT INTO msgs(room,uid,text,at) VALUES(?,?,?,?)').bind(room,me,text,Date.now()).run();
       if(room!='all'&&!club)return view(db,room,me);
     }
-    const list=(await all(db,'SELECT m.id,m.uid,m.text,m.at,u.name,u.photo FROM msgs m JOIN users u ON u.id=m.uid WHERE m.room=? ORDER BY m.id DESC LIMIT 60',room)).reverse();
+    const list=(await all(db,'SELECT m.id,m.uid,m.text,m.at,u.name,u.photo FROM msgs m JOIN users u ON u.id=m.uid WHERE m.room=? AND m.uid NOT IN (SELECT target FROM blocks WHERE uid=?) ORDER BY m.id DESC LIMIT 60',room,me)).reverse();
     return {me,admin:await isBoss(),list};
   }
   if(a=='chatdel'){
@@ -1079,6 +1181,7 @@ async function api(env,q,origin){
     const to=Number(q.to);
     if(to==me||!await user(db,to)||(to<0&&!await botsOn(db)))return {error:"O'yinchi topilmadi"};
     if(await playing(db,to))return {error:"U hozir o'ynamoqda"};
+    if(await blocked(db,me,to))return {error:'Bu foydalanuvchi bilan aloqa bloklangan'};
     if(await db.prepare('SELECT 1 AS x FROM calls c JOIN games g ON g.id=c.game WHERE g.w=? AND c.target=? AND c.at>?').bind(me,to,Date.now()-20000).first())
       return {error:"Biroz kuting, taklif hozirgina yuborildi"};
     const id=await create(db,me,q.minutes,0,q.kind,null,casual);
@@ -1153,7 +1256,7 @@ async function linkBase(env){
 }
 
 export default {
-  async scheduled(e,env,ctx){ctx.waitUntil(remind(env));},
+  async scheduled(e,env,ctx){ctx.waitUntil(remind(env).then(()=>broadcastStep(env)));},
   async fetch(req,env,ctx){
     const url=new URL(req.url),json=o=>Response.json(o);
     if(url.pathname=='/api'&&req.method=='POST'){
