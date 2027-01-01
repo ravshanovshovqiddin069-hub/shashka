@@ -158,7 +158,7 @@ const BOARDS=[['Klassik','#f7f3ea','#a8825c'],['Yashil','#eeeed2','#769656'],['K
   ['Pushti','#f8e1e7','#b86b85'],['Feruza','#dcf1ee','#3f8f88'],['Qizil','#f5dcd3','#a84b3c'],['Tun','#c9ced8','#46526b'],['Oltin','#fdf0c4','#b8912f']]
   .map(([name,l,d],i)=>({id:'b'+i,kind:'b',name,price:i*10,spec:{l,d}}));
 // takliflar soni bo'yicha unvonlar: har 5 kishiga bittadan
-const TITLES=['Yangi a\'zo','Havaskor','Faol','Tashabbuskor','Targ\'ibotchi','Yetakchi','Sardor','Tashkilotchi','Murabbiy','Elchi','Bahodir','Pahlavon','Lashkarboshi','Sarkarda','Amir','Bek','Xon','Sulton','Shoh','Afsona'];
+const TITLES=['askari','yefreytori','kichik serjanti','serjanti','katta serjanti','starshinasi','praporshchigi','katta praporshchigi','kichik leytenanti','leytenanti','katta leytenanti','kapitani','mayori','podpolkovnigi','polkovnigi','general-mayori','general-leytenanti','general-polkovnigi','armiya generali','marshali'].map(t=>"O'yin "+t);
 const titleOf=n=>n<5?'':TITLES[Math.min(20,Math.floor(n/5))-1];
 const puzBoard=p=>[...Array(8)].map((_,r)=>[...p.slice(r*8,r*8+8)].map(c=>c=='.'?null:{s:c.toLowerCase(),q:c!=c.toLowerCase()}));
 const puzState=p=>({b:[...Array(8)].map((_,r)=>[...p.slice(r*8,r*8+8)].map(c=>c=='.'?null:c)),cas:'',ep:null,half:0,reps:[]});
@@ -170,10 +170,91 @@ const FX=[['Gulchambar','\ud83c\udf39',400,0],['Yulduz','\u2b50',600,0],['Sovg\'
   .map(([name,e,price,tier],i)=>({id:'f'+i,kind:'f',name,price,spec:{e,tier}}));
 // masalalar (yuruvchi: oq), dastur bilan yaratilgan va tekshirilgan
 const PUZ={"sd":["...k...kk...k.k......k.kk...k........w..w.w.w.w......w..w.w.....","...k.W.kk.....k......k..k.....k.........w.w.w.w......w..w.w.....",".k.k.k.k..k.k.k......k......k....w......w.w.k......w...ww.w.w.w.",".k.k.k........k........k......k....k...ww.w......w...w..w.....w.","...k.k....k...k........k....w.k........ww........w...w..w.....w.","............k..........kk.k......w........w.w....w.....w........",".k.k.k.kk.....k..k.k...k....w....w...............w...w.ww.w.w.w.",".......kw...k...............k......w..........w..w.....w..w...w.","...W...k....k......w..........k......k..........................",".k......k.k........k...w.........k......w.w........w............",".k......w..........k.............k......w.w...w......w.ww.w...w.",".k.k...k..k...k......k..k...k....w........w.k.w....w.w.w..w...w.",".k.k.k.k..k.k.k..k...............k.w....w.w...w..w......w.w...w.",".W.k.k.k..k.k........k....................w......w.w...kw.....w.",".k...k.kk.k..........k....k...k....w.w..w...w......w.w..w.w.w.w."],"sz":[".k.k...k..k.k....k.....kk...k...........w.w.k.w..w.w...ww.w.w...",".k.....kk.....k..k.k...k..K........k...w..w......w.....ww.w.....","...k.k.kk.k...k....k......k.k.k........ww........w.w.w.w..w.w...","............k.k........w..k.............w............w....w.w...",".k.k.k.k..k...k..k.k.k.w......w........w.........w.....ww.w.w.w.",".W........k..........k.k..k........w...w................w.w.w...",".k...k.kk.k.k..........k..k...k....w....k.w...w..w......w.w.w...",".k.k.k.kk.....k..k.k.k.k.........k...............w.K.w.w....w.w.",".k.k...k..k.k.k..k.....w..k..........w..w.....w..w.....ww.w...w.","...k.k.kk...k....k.k.k.kw...............w.w......w.w.w..w...w...",".k...k.k..k.k.k.........k.k...k........ww...w....w...w..w.....w.","...k...kk...k.k......k..w.k......w.w....w.w.w....w...w.w..w.w...","...k...k....k.k......k..w.k......w......w.w.w....w...w.w..w.w...",".k.k.k.kk...k....k.k.k..w..........w....w........w.w...kw.w.w.w.","...k.k...........k.k....w..........w.k....w........w....w.w...w."],"sq":[".......kw...k........k.............w..........w........ww.w...w.","...W....w.....k...............................w..w.....w..w...w.","...W....w..............k..................w...w........w..w...w.","........w.k............w..................w........w............","........w..........k...w...........w...............w............","........w.k........k....w...............w.....w......w.ww.w...w.","........w.k.............w...k..........ww............w.ww.w...w.","........w.k.............w..........k...ww..........w.w.ww.....w.","...k.k.kw.k.k.k....k...............w......w...w..w.w....w.....w.","........w.....................k...........w.....................","........w..........................w...k........................","........w.k.k.k.........k.....................w...............w.","........w...k.k....k....k.....................w......w..........","........w...k.k....k.............k.....w.............w..........","........w...k......k.k...........k.....w......w................."],"x1":[".......k......................Q.p...............PnP.R.....R....K",".......k................................p.......PnP.R.....R...QK",".......k....R.....................n.....p.......P.P.......R...QK",".......k....R...........................p.......P.Pn........R.QK",".....k....Q......P...........P...P................PKP...R.......","....k.r.p.....p.....B................P.pB.....P.....P..PRN.QK..R","......k.R...................K...Q...P..PB.....P.........RN.B....","..............Q.k........p.P.....P......P..K..........R.........","..............Q..k.......p.P.....P......P...........K.R.........",".k.........Q.......P.............P......P.............R......K..","k..........Q.......P.............P......P....................KR.",".k.........Q.......P.....P..............P.............K...R.....","k..........Q.......P.....P..............P.............K......R..",".k.............Q...P.....P..............P.............K......R..",".nb.kb...p.ppp.rr.Q...p.p....n....P.P....P.P....P...NPP.RNB.KB.."],"x2":["......r..p....k.p..........Q..N.n....ppP....P...PPP....R..R..K..","......r..p....k.........p..Q..N.n....PpP........PPP....R..R..K..","...R..........k..........................P......p.P..Q......R..K","........r..b...kp.p..........NP......P.......N..QP.K............","....k............P.pp..............Q.P...........PP.P...R...K...","...........k.....P........Q.....RP...P............P.P.......K...",".............k...P..........Q...RP...P............PKP...........","......k..........P..............RP...P......Q.....PKP...........","...............k.P...........P..RP..........Q.....PKP...........",".....k...........P...........P..RP.............Q..PKP...........",".............k...P...........P...P........Q.......PKP...R.......","...........Q....B.....k.........p...P...B....KP........PRN.....R","..............................k.p...P...B....KP.....B..PRN.Q...R","..............k................B..Q.PK.PB.....P.........RN......","...........B..k.............P.K........PB.....P.....N......R.Q.."],"xw":["...k.................p.......P.p.n.....................r......K.","r.....n.p..b..p...pk.............N.PKR......B.......r......n.B.r","r.......p.....p...b............r......K.k................r......","......................p.p....b..k...................K........r..","r........p....q.p...kB....n..p.p.......P....PKPNPPPQ...RR.......",".............N.k................p....PQr........PnP.R.....R..K..",".............r.k................p...............PnP.RQ....R..K..","......k.......................r.p.............Q.PnP.R.....R....K","...R................k............P............r...P..K..........","rnb.kb.r.pp....pp..pp........R.......P.q...P..P.PPPBP...RN.QKBN.",".......N.k.....p...p.....P...P...r......N..........B.......K....","..........k....p..Np.........P...r................K.............",".rb..r..pp....kp..p.pn.....P.........P.....PP....P.K..PP.....q.R",".rb..r..pp....kp..p..n.....Pp......P.P......P....P.K..PP.....q.R",".r.....kpp...P.p...........pr......P.............PK....P........"]};
+// bot o'yinchilar: ilovada doim \ud83e\udd16 belgisi bilan ko'rinadi, javob yozmaydi.
+// Yurish tanlash yengil bo'lishi kerak (Cloudflare bepul tarifida CPU kam), shuning uchun qidiruv cheklangan.
+const VAL={p:100,n:300,b:320,r:500,q:900,k:0};
+const foe=s=>s=='w'?'k':'w';
+function boardScore(B,side){
+  let v=0;
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){const p=B[r][c];if(!p)continue;
+    const adv=p.q?0:(p.s=='w'?7-r:r)*4,safe=(c==0||c==7?6:0)+(!p.q&&(p.s=='w'?r==7:r==0)?8:0);
+    v+=(p.s==side?1:-1)*((p.q?300:100)+adv+safe);}
+  return v;
+}
+function deep(B,side,depth,a,b,n){
+  const list=moves(B,side);
+  if(!list.length)return -100000-depth;
+  // urish majburiy bo'lsa qidiruvni uzmaymiz
+  if((depth<=0&&!list[0].cap.length)||--n.left<0)return boardScore(B,side);
+  for(const m of list){
+    const C=B.map(r=>r.slice());apply(C,m);
+    const v=-deep(C,foe(side),depth-1,-b,-a,n);
+    if(v>a)a=v;if(a>=b)break;
+  }
+  return a;
+}
+function botCheckers(B,side){
+  const list=moves(B,side);if(list.length<2)return list[0];
+  const n={left:900};let best=list[0],top=-1e9;
+  for(const m of list){
+    const C=B.map(r=>r.slice());apply(C,m);
+    const v=-deep(C,foe(side),4,-1e9,-top+5,n)+Math.random()*4;
+    if(v>top){top=v;best=m;}
+  }
+  return best;
+}
+// katakka hujum qilayotgan eng arzon dona qiymati (hujum bo'lmasa 0)
+function attacker(b,r,c,by){
+  const own=p=>p&&(p==p.toUpperCase())==(by=='w'),at=(y,x)=>y>=0&&y<8&&x>=0&&x<8?b[y][x]:undefined;
+  let low=0;const add=v=>{if(!low||v<low)low=v;};
+  const pr=by=='w'?r+1:r-1;for(const x of [c-1,c+1]){const p=at(pr,x);if(own(p)&&p.toLowerCase()=='p')add(100);}
+  for(const [y,x] of [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]){const p=at(r+y,c+x);if(own(p)&&p.toLowerCase()=='n')add(300);}
+  for(const [y,x] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+    for(let i=1;i<8;i++){const p=at(r+y*i,c+x*i);if(p===undefined)break;if(!p)continue;
+      if(own(p)){const t=p.toLowerCase();if(t=='q')add(900);else if(t==(y&&x?'b':'r'))add(VAL[t]);else if(t=='k'&&i==1)add(2000);}break;}
+  }
+  return low;
+}
+function botChess(S,side){
+  const list=cMoves(S,side),him=foe(side);let best=list[0],top=-1e9;
+  for(const m of list){
+    const T=cApply(S,m),b=T.b;let v=0,threat=0,gain=0;
+    for(let r=0;r<8;r++)for(let c=0;c<8;c++){const p=b[r][c];if(!p)continue;
+      const t=p.toLowerCase(),mine=(p==p.toUpperCase())==(side=='w'),mid=7-Math.abs(3.5-r)-Math.abs(3.5-c);
+      let s=VAL[t]+(t=='n'||t=='b'?mid*6:t=='p'?mid*3:0);
+      v+=mine?s:-s;
+      if(t=='k')continue;
+      const a=attacker(b,r,c,mine?him:side);if(!a)continue;
+      const def=attacker(b,r,c,mine?side:him),loss=def?Math.max(0,VAL[t]-a):VAL[t];
+      if(mine)threat=Math.max(threat,loss);else gain=Math.max(gain,loss);
+    }
+    v+=gain*.3-threat;
+    if(inCheck(b,him)){v+=attacker(b,m.path[0][0],m.path[0][1],him)?5:30;if(!cMoves(T,him).length)v=1e9;}
+    else if(v+250>top&&!cMoves(T,him).length)v=-50000;
+    const pc=S.b[m.from[0]][m.from[1]].toLowerCase();
+    if(pc=='k'&&Math.abs(m.from[1]-m.path[0][1])==2)v+=50;else if(pc=='k'||pc=='q')v-=8;
+    v+=Math.random()*12;
+    if(v>top){top=v;best=m;}
+  }
+  return best;
+}
+
+// rasm: oddiy chizilgan qahramonlar
+function botFace(bg,hair,shirt,girl){
+  const back=girl?`<path d="M22 44c0-40 56-40 56 0v34c-8 6-48 6-56 0z" fill="${hair}"/>`:'';
+  const top=girl?`<path d="M28 44c2-26 42-26 44 0-14-2-24-8-28-14-3 7-9 12-16 14z" fill="${hair}"/>`:`<path d="M29 42c-3-30 45-30 42 0-4-12-8-12-12-16-8 8-22 6-30 16z" fill="${hair}"/>`;
+  return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${bg}"/>${back}<path d="M18 100c2-36 62-36 64 0z" fill="${shirt}"/><circle cx="50" cy="46" r="22" fill="#f3c9a4"/>${top}<circle cx="42" cy="47" r="3" fill="#33231c"/><circle cx="58" cy="47" r="3" fill="#33231c"/><path d="M42 57q8 7 16 0" fill="none" stroke="#a4503f" stroke-width="3" stroke-linecap="round"/></svg>`);
+}
+const BOTS=[
+  {id:-1,name:'Dilshod',rating:1150,crating:1120,photo:botFace('#2f6fd0','#2b1d14','#1c2f52')},
+  {id:-2,name:'Ali',rating:1080,crating:1060,photo:botFace('#1f9d74','#141414','#f2f2f2')},
+  {id:-3,name:'Feruza',rating:1120,crating:1170,photo:botFace('#c0467e','#3a2216','#5b2a86',true)},
+  {id:-4,name:'Gulsanam',rating:1050,crating:1090,photo:botFace('#d9822b','#1a1210','#0f6b6b',true)}];
+const BYE=["Yaxshi o'yin! \ud83d\udc4f","Rahmat, zo'r o'ynadingiz \ud83e\udd1d","Ajoyib partiya bo'ldi \u2728"];
 // do'stlik, xabar, sovg'a, layk, klub, mini o'yinlar, eslatma
 const ENTRY=10,WELCOME=100,REFCOIN=100,CLUBFEE=200,DMFEE=1,MGCAP=50;
 const FLOWERS={rose:['\ud83c\udf39',20],tulip:['\ud83c\udf37',30],sun:['\ud83c\udf3b',40],bouquet:['\ud83d\udc90',100]};
-const infinite=async(db,id)=>String(id)===await kvGet(db,'owner')||!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(id).first();
+const infinite=async(db,id)=>id<0||String(id)===await kvGet(db,'owner')||!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(id).first();
 const pay=async(db,id,n)=>await infinite(db,id)||!!(await db.prepare('UPDATE users SET coins=coins-?1 WHERE id=?2 AND coins>=?1').bind(n,id).run()).meta.changes;
 const noCoins=n=>({error:`Tanga yetarli emas (${n} tanga kerak). Reytingsiz o'ynab mashq qilishingiz mumkin.`});
 const BASIC='id,name,photo,rating,crating,seen';
@@ -211,7 +292,7 @@ async function remind(env){
   const db=env.DB; await tables(db);
   const hour=new Date(Date.now()+5*3600000).getUTCHours(),origin=await kvGet(db,'origin');
   if(hour<10||hour>=21||!origin)return;
-  const now=Date.now(),list=await all(db,'SELECT id FROM users WHERE seen>?1 AND seen<?2 AND (rem IS NULL OR rem<?2) AND COALESCE(remn,0)<3 LIMIT 20',now-14*86400000,now-86400000);
+  const now=Date.now(),list=await all(db,'SELECT id FROM users WHERE id>0 AND seen>?1 AND seen<?2 AND (rem IS NULL OR rem<?2) AND COALESCE(remn,0)<3 LIMIT 20',now-14*86400000,now-86400000);
   for(const u of list){
     await db.prepare('UPDATE users SET rem=?,remn=COALESCE(remn,0)+1 WHERE id=?').bind(now,u.id).run();
     await tg(env,'sendMessage',{chat_id:u.id,text:"\u265f Bugun shashka o'ynamaysizmi? Sizni kutyapmiz!",reply_markup:{inline_keyboard:[[{text:"\u25b6\ufe0f O'ynash",web_app:{url:origin+'/'}}]]}});
@@ -290,7 +371,7 @@ async function more(env,q,me,name,isBoss){
     if(a=='dmsend'){
       const text=String(q.text||'').trim().slice(0,200); if(!text)return {error:"Xabar bo'sh"};
       if(!friend&&(await db.prepare('SELECT COUNT(*) AS n FROM dm WHERE src=? AND dst=?').bind(me,to).first()).n>=3)return {error:"Do'st bo'lmaganga 3 ta xabar yuborish mumkin. Avval do'stlashing."};
-      if(!await pay(db,me,DMFEE))return {error:'Tanga yetarli emas (1 xabar = 1 tanga)'};
+      if(to>0&&!await pay(db,me,DMFEE))return {error:'Tanga yetarli emas (1 xabar = 1 tanga)'};
       const unread=await db.prepare('SELECT 1 AS x FROM dm WHERE src=? AND dst=? AND seen=0').bind(me,to).first();
       await db.prepare('INSERT INTO dm(src,dst,text,at,seen) VALUES(?,?,?,?,0)').bind(me,to,text,Date.now()).run();
       if(!unread&&u.seen<Date.now()-60000)await note(to,`\u2709\ufe0f ${name} sizga xabar yozdi`);
@@ -457,7 +538,7 @@ async function auth(initData,token){
   return {...JSON.parse(p.get('user')),sp:(p.get('start_param')||'').replace(/[^a-z0-9]/gi,'')};
 }
 const secret=async t=>hex(await hmac(enc.encode('webhook'),t));
-const tg=(env,method,data)=>fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`,
+const tg=(env,method,data)=>Number(data.chat_id)<0?Promise.resolve({ok:false}):fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`,
   {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)}).then(r=>r.json()).catch(e=>({ok:false,description:'network'}));
 
 let ready=false;
@@ -499,8 +580,9 @@ async function tables(db){
     'users ADD COLUMN wheel TEXT','games ADD COLUMN kind TEXT DEFAULT \'s\'','games ADD COLUMN tid TEXT','refs ADD COLUMN paid INTEGER DEFAULT 1',
     'users ADD COLUMN coins INTEGER DEFAULT 0','users ADD COLUMN spins INTEGER DEFAULT 0','users ADD COLUMN wc INTEGER DEFAULT 0','users ADD COLUMN skin TEXT','users ADD COLUMN cskin TEXT',
     'games ADD COLUMN lm TEXT','games ADD COLUMN offer TEXT','games ADD COLUMN st TEXT','games ADD COLUMN pw INTEGER','games ADD COLUMN pk INTEGER',
-    'tours ADD COLUMN prize2 TEXT','tours ADD COLUMN prize3 TEXT','users ADD COLUMN board TEXT','users ADD COLUMN sup TEXT','games ADD COLUMN ws INTEGER','games ADD COLUMN ks INTEGER','games ADD COLUMN casual INTEGER DEFAULT 0','users ADD COLUMN fx TEXT','users ADD COLUMN rem INTEGER','users ADD COLUMN remn INTEGER DEFAULT 0','daily ADD COLUMN mgc INTEGER DEFAULT 0'])
+    'tours ADD COLUMN prize2 TEXT','tours ADD COLUMN prize3 TEXT','users ADD COLUMN board TEXT','users ADD COLUMN sup TEXT','games ADD COLUMN ws INTEGER','games ADD COLUMN ks INTEGER','games ADD COLUMN casual INTEGER DEFAULT 0','users ADD COLUMN fx TEXT','users ADD COLUMN rem INTEGER','users ADD COLUMN remn INTEGER DEFAULT 0','daily ADD COLUMN mgc INTEGER DEFAULT 0','games ADD COLUMN at INTEGER'])
     try{await db.prepare('ALTER TABLE '+c).run();}catch(e){}
+  for(const b of BOTS)await db.prepare('INSERT OR IGNORE INTO users(id,name,photo,rating,peak,crating,cpeak,seen) VALUES(?,?,?,?,?,?,?,?)').bind(b.id,b.name,b.photo,b.rating,b.rating,b.crating,b.crating,Date.now()).run();
   ready=true;
 }
 const user=(db,id)=>db.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
@@ -533,6 +615,10 @@ async function save(db,g){
   g.ver++;
   if(!done)return true;
   await db.prepare('UPDATE games SET last=? WHERE id=?').bind(Date.now(),g.id).run();
+  if(g.k<0){
+    await db.prepare('INSERT INTO msgs(room,uid,text,at) VALUES(?,?,?,?)').bind(g.id,g.k,BYE[Math.random()*BYE.length|0],Date.now()).run();
+    if(g.ver>=10&&Math.random()<.25)await db.prepare("INSERT INTO gifts(src,dst,type,item,at) VALUES(?,?,'flower','rose',?)").bind(g.k,g.w,Date.now()).run();
+  }
   if(g.casual)return true;
   const c=col(g.kind);
   const win=g.winner=='w'?g.w:g.k,lose=g.winner=='w'?g.k:g.w;
@@ -573,9 +659,9 @@ async function progress(db,uid,field){
 }
 const dayStart=()=>Math.floor((Date.now()+5*3600000)/86400000)*86400000-5*3600000;
 async function boards(db,from,to,limit){
-  const pts=k=>all(db,"SELECT u.id,u.name,u.photo,u.seen,SUM(x.p) AS n FROM (SELECT w AS uid,pw AS p FROM games WHERE status='done' AND k IS NOT NULL AND COALESCE(kind,'s')=?1 AND last>=?2 AND last<?3 UNION ALL SELECT k,pk FROM games WHERE status='done' AND k IS NOT NULL AND COALESCE(kind,'s')=?1 AND last>=?2 AND last<?3) x JOIN users u ON u.id=x.uid GROUP BY u.id HAVING n>0 ORDER BY n DESC,u.id LIMIT ?4",k,from,to,limit);
+  const pts=k=>all(db,"SELECT u.id,u.name,u.photo,u.seen,SUM(x.p) AS n FROM (SELECT w AS uid,pw AS p FROM games WHERE status='done' AND k IS NOT NULL AND COALESCE(kind,'s')=?1 AND last>=?2 AND last<?3 UNION ALL SELECT k,pk FROM games WHERE status='done' AND k IS NOT NULL AND COALESCE(kind,'s')=?1 AND last>=?2 AND last<?3) x JOIN users u ON u.id=x.uid AND u.id>0 GROUP BY u.id HAVING n>0 ORDER BY n DESC,u.id LIMIT ?4",k,from,to,limit);
   return {s:await pts('s'),x:await pts('x'),
-    r:await all(db,'SELECT u.id,u.name,u.photo,u.seen,COUNT(*) AS n FROM refs r JOIN users u ON u.id=r.ref WHERE r.paid=1 AND r.at>=? AND r.at<? GROUP BY u.id ORDER BY n DESC,u.id LIMIT ?',from,to,limit)};
+    r:await all(db,'SELECT u.id,u.name,u.photo,u.seen,COUNT(*) AS n FROM refs r JOIN users u ON u.id=r.ref WHERE r.paid=1 GROUP BY u.id ORDER BY n DESC,u.id LIMIT ?',limit)};
 }
 const LEAGUE=[100,60,30];
 // kechagi liga g'oliblarini mukofotlash (yangi kunda birinchi murojaatda, bir marta)
@@ -584,7 +670,7 @@ async function award(env){
   const r=await db.prepare('INSERT OR IGNORE INTO awards(day) VALUES(?)').bind(String(from)).run();
   if(!r.meta.changes)return;
   const b=await boards(db,from,from+86400000,3);
-  for(const [k,label] of [['s','Shashka'],['x','Shaxmat'],['r','Takliflar']])for(let i=0;i<b[k].length;i++){
+  for(const [k,label] of [['s','Shashka'],['x','Shaxmat']])for(let i=0;i<b[k].length;i++){
     await addCoins(db,b[k][i].id,LEAGUE[i]);
     const gift=JSON.parse(await kvGet(db,'lg_'+k)||'["","",""]')[i];
     await tg(env,'sendMessage',{chat_id:b[k][i].id,text:`\ud83c\udfc6 Kunlik liga (${label}): siz ${i+1}-o'rinni oldingiz! +${LEAGUE[i]} tanga${gift?'\n\ud83c\udf81 Sovg\'a: '+gift:''}`});
@@ -615,7 +701,7 @@ async function view(db,id,me){
   return {me,chat,look,casual:!!g.casual,fx:{w:a.fx,k:b?.fx},offer:g.offer,lm:g.lm?JSON.parse(g.lm):null,stake:st&&st[side],pts:side=='w'?g.pw:g.pk,id:g.id,kind:KIND(g.kind),tid:g.tid,call:!!call,side,status:g.status,turn:g.turn,winner:g.winner,delta:g.delta,open:g.open,ver:g.ver,
     board:g.kind=='x'?B.b:B,check:g.kind=='x'&&g.status=='play'&&inCheck(B.b,g.turn),
     tw:Math.max(0,left(g,'w')),tk:Math.max(0,left(g,'k')),
-    w:a&&{name:a.name,rating:a[c.r]},k:b&&{name:b.name,rating:b[c.r]},
+    w:a&&{name:a.name,rating:a[c.r]},k:b&&{name:b.name,rating:b[c.r],bot:b.id<0},
     moves:g.status=='play'&&g.turn==side?legal(g,B,side):[]};
 }
 async function join(db,g,me){
@@ -633,8 +719,8 @@ async function join(db,g,me){
 const mins=m=>Math.min(10,Math.max(1,parseInt(m)||5));
 async function create(db,me,minutes,open,kind,tid=null,casual=0){
   const n=mins(minutes),id=crypto.randomUUID().replaceAll('-','').slice(0,10);
-  await db.prepare("INSERT INTO games(id,w,minutes,board,turn,tw,tk,last,status,open,kind,tid,casual) VALUES(?,?,?,?,'w',?,?,?,'wait',?,?,?,?)")
-    .bind(id,me,n,JSON.stringify(kind=='x'?cInit():init()),n*60000,n*60000,Date.now(),open,KIND(kind),tid,casual?1:0).run();
+  await db.prepare("INSERT INTO games(id,w,minutes,board,turn,tw,tk,last,status,open,kind,tid,casual,at) VALUES(?,?,?,?,'w',?,?,?,'wait',?,?,?,?,?)")
+    .bind(id,me,n,JSON.stringify(kind=='x'?cInit():init()),n*60000,n*60000,Date.now(),open,KIND(kind),tid,casual?1:0,Date.now()).run();
   return id;
 }
 async function makeMove(db,g,side,q){
@@ -684,7 +770,7 @@ async function specOf(db,kind,id){
 async function raceOf(db,kind,me){
   const r=await db.prepare('SELECT * FROM races WHERE kind=? ORDER BY begins DESC LIMIT 1').bind(KIND(kind)).first();
   if(!r||Date.now()>r.ends+3*86400000)return null;
-  const rows=await all(db,"SELECT u.id,u.name,u.photo,u.seen,SUM(x.p) AS pts FROM (SELECT w AS uid,pw AS p FROM games WHERE status='done' AND k IS NOT NULL AND COALESCE(casual,0)=0 AND kind=?1 AND last BETWEEN ?2 AND ?3 UNION ALL SELECT k,pk FROM games WHERE status='done' AND k IS NOT NULL AND COALESCE(casual,0)=0 AND kind=?1 AND last BETWEEN ?2 AND ?3) x JOIN users u ON u.id=x.uid GROUP BY u.id ORDER BY pts DESC,u.id LIMIT 500",r.kind,r.begins,r.ends);
+  const rows=await all(db,"SELECT u.id,u.name,u.photo,u.seen,SUM(x.p) AS pts FROM (SELECT w AS uid,pw AS p FROM games WHERE status='done' AND k IS NOT NULL AND COALESCE(casual,0)=0 AND kind=?1 AND last BETWEEN ?2 AND ?3 UNION ALL SELECT k,pk FROM games WHERE status='done' AND k IS NOT NULL AND COALESCE(casual,0)=0 AND kind=?1 AND last BETWEEN ?2 AND ?3) x JOIN users u ON u.id=x.uid AND u.id>0 GROUP BY u.id ORDER BY pts DESC,u.id LIMIT 500",r.kind,r.begins,r.ends);
   const i=rows.findIndex(x=>x.id==me);
   return {...r,now:Date.now(),top:rows.slice(0,10),mine:i<0?null:{place:i+1,pts:rows[i].pts}};
 }
@@ -709,7 +795,7 @@ async function home(db,me,kind,admin){
   const rank=(await db.prepare(`SELECT COUNT(*)+1 AS n FROM users WHERE ${c.r}>?`).bind(u[c.r]).first()).n;
   return {...await extras(db,me),bot:BOT,me,admin,user:u,rank,spun:u.wheel==today(),
     race:await raceOf(db,kind,me),board:(BOARDS.find(b=>b.id==u.board)||BOARDS[0]).spec,skins:{s:await specOf(db,'s',u.skin),x:await specOf(db,'x',u.cskin)},
-    count:(await db.prepare('SELECT COUNT(*) AS n FROM users WHERE seen>?').bind(since).first()).n,
+    count:(await db.prepare('SELECT COUNT(*) AS n FROM users WHERE id>0 AND seen>?').bind(since).first()).n,
     online:await all(db,'SELECT id,name,photo,rating,crating FROM users WHERE seen>? AND id!=? ORDER BY rating DESC LIMIT 20',since,me),
     top:await all(db,`SELECT id,name,photo,seen,(SELECT COUNT(*) FROM refs WHERE ref=users.id AND paid=1) AS inv,${c.r} AS rating,${c.w} AS wins FROM users ORDER BY ${c.r} DESC,${c.w} DESC,id LIMIT 50`),
     recent:await history(db,me,5),
@@ -776,6 +862,8 @@ async function api(env,q,origin){
     await award(env);
     if(mem.admin)await kvSet(db,'owner',String(me));
     await kvSet(db,'origin',origin);
+    await db.prepare('UPDATE users SET seen=? WHERE id<0').bind(Date.now()).run();
+    for(const x of await all(db,"SELECT id FROM games WHERE status='play' AND k<0 AND w=?",me))await timeout(db,await game(db,x.id));
     const h=await home(db,me,KIND(q.kind),await isBoss());
     h.link=await linkBase(env);
     if(mem.admin)h.pendingWd=(await db.prepare("SELECT COUNT(*) AS n FROM wd WHERE status='wait'").first()).n;
@@ -787,7 +875,7 @@ async function api(env,q,origin){
   if(a=='setadmin'){
     if(!mem.admin)return {error:"Adminlarni faqat bot egasi tayinlaydi"};
     const id=Number(q.id);
-    if(id==me||!await user(db,id))return {error:"O'yinchi topilmadi"};
+    if(id==me||id<0||!await user(db,id))return {error:"O'yinchi topilmadi"};
     if(q.on){
       await db.prepare('INSERT OR IGNORE INTO admins(id) VALUES(?)').bind(id).run();
       await tg(env,'sendMessage',{chat_id:id,text:"\ud83d\udc6e Siz botda admin qilib tayinlandingiz. Endi turnir va musobaqa ochishingiz mumkin."});
@@ -1005,12 +1093,31 @@ async function api(env,q,origin){
     }
   }
   const side=g.w==me?'w':g.k==me?'k':null;
-  if(a=='offer'&&side&&g.status=='play'&&!g.offer)await db.prepare('UPDATE games SET offer=? WHERE id=?').bind(side,g.id).run();
+  if(a=='offer'&&side&&g.status=='play'&&!g.offer&&g.k>0)await db.prepare('UPDATE games SET offer=? WHERE id=?').bind(side,g.id).run();
   if(a=='answer'&&side&&g.status=='play'&&g.offer==other(side)){
     if(q.yes){g.status='done';g.winner='draw';await save(db,g);}
     else await db.prepare('UPDATE games SET offer=NULL WHERE id=?').bind(g.id).run();
   }
-  if(a=='state'&&side&&g.status=='play'){
+  if(a=='state'&&side&&g.status=='wait'&&!g.tid){
+    const call=await callOf(db,g.id),age=Date.now()-(g.at||0);
+    let bot=null;
+    if(call&&call.target<0&&age>1500)bot=call.target;
+    else if(g.open&&!call){
+      const u=await user(db,me),newbie=u.wins+u.losses+u.draws+u.cwins+u.closses+u.cdraws<5;
+      if(age>(newbie?3000:8000))bot=BOTS[Math.random()*BOTS.length|0].id;
+    }
+    if(bot&&await join(db,g,bot))return view(db,g.id,me);
+  }
+  if(g.k<0&&g.status=='play'&&(a=='state'||a=='offer')){
+    if(g.offer)await db.prepare('UPDATE games SET offer=NULL WHERE id=?').bind(g.id).run(),g.offer=null;
+    // 1-5 soniya "o'ylaydi"
+    const think=500+(parseInt(g.id.slice(0,6),16)+g.ver*2654435761)%3500;
+    if(g.turn=='k'&&Date.now()-g.last>=think){
+      const B=JSON.parse(g.board),m=g.kind=='x'?botChess(B,'k'):botCheckers(B,'k');
+      if(m)await makeMove(db,g,'k',m);
+    }
+  }
+  if(a=='state'&&side&&g.status=='play'&&g.k>0){
     const now=Date.now(),mine=side=='w'?'ws':'ks',his=side=='w'?g.ks:g.ws;
     if(his&&now-his>30000){g.status='done';g.winner=side;await save(db,g);}
     else await db.prepare(`UPDATE games SET ${mine}=? WHERE id=?`).bind(now,g.id).run();
