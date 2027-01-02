@@ -176,6 +176,29 @@ textarea{width:100%;box-sizing:border-box;background:#252a3d;border:1px solid #3
 .callbox{box-sizing:border-box;align-self:center;width:100%;max-width:340px;margin:0}
 .pod .av.crown::before,.podium .av.crown::before{display:none}
 
+/* uzun unvon va bezakli ismlar kesilmasin, ustma-ust tushmasin */
+.ttl{white-space:normal;line-height:1.25;overflow-wrap:anywhere}
+.name{overflow:hidden;line-height:1.45}
+.podium .name,.pod .name,.pochamp .name{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.podium .ttl,.pod .ttl{white-space:normal}
+.prz{font-size:12px;overflow-wrap:anywhere}
+.poyga{text-align:center;border:1px solid #f2c14e70;background:linear-gradient(160deg,#2b3157,#1a1830 60%,#2c2418);padding:14px 10px}
+.pohead{display:flex;align-items:center;gap:10px;margin-bottom:6px}.pohead h2{margin:0;color:#ffd66b;font-size:20px}
+.poyga .grid{margin:10px 0 0;align-items:stretch}
+.potile{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:12px 8px;border-radius:18px;border:1px solid #6d7cff80;background:#14162acc;color:inherit;font:inherit}
+.potile.i{border-color:#d9a24a90}
+.poname{font-size:14px}
+.poimg{width:84px;height:84px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:52px;background:radial-gradient(circle at 35% 30%,#5b74ff,#1c2058)}
+.potile.i .poimg{background:radial-gradient(circle at 35% 30%,#6f9ab0,#27404f)}
+.poprize{font-size:14px;overflow-wrap:anywhere}.potile .mut{font-size:12px}
+.pochamp{display:flex;flex-direction:column;align-items:center;gap:2px;max-width:100%;font-size:13px}
+.pomine{margin-top:auto;color:#ffd66b;font-weight:700;font-size:14px}
+.ringcard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin-bottom:12px;padding:18px 14px;border-radius:24px;border:1px solid #2fd3a070;background:linear-gradient(120deg,#0f3a34,#1d2547);box-shadow:0 8px 28px #1fbf8f40;color:#fff;font:inherit}
+.ringcard .grow{display:flex;flex-direction:column;gap:4px;min-width:0}.ringcard .grow b{font-size:17px}.ringcard .grow span{font-size:13px;color:#c3cbe0}
+.ringico{font-size:40px;line-height:1}.ringsend{display:flex;flex:none}
+.pochamp .av.crown::before{display:none}.pochamp{margin-top:6px}
+.pl b.low{color:#ff3b4f;font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;text-shadow:0 0 12px #ff3b4f99;white-space:nowrap;flex:none}
+
 </style>
 </head>
 <body>
@@ -183,7 +206,9 @@ textarea{width:100%;box-sizing:border-box;background:#252a3d;border:1px solid #3
   <div class="row card"><div id="av1"></div><div class="grow"><div class="mut">Salom,</div><div class="name" id="nm1">Yuklanmoqda...</div></div><div class="good">● <span id="cnt">0</span> onlayn</div></div>
   <div class="scroll stories" id="online"></div>
   <div class="card row hide" id="dgift"><span style="font-size:34px">🎁</span><div class="grow"><b>Kunlik sovg'a tayyor!</b><div class="mut" id="dginfo"></div></div><button class="tm sel" id="dgbtn" style="padding:10px 16px">Olish</button></div>
+  <div class="card poyga" id="poyga"></div>
   <div class="grid g2" id="rates"></div>
+  <button class="ringcard" id="ringbtn"><span class="ringico">⚔️</span><span class="grow"><b>Do'stni ringga chaqirish</b><span>Telegramda havola yuboring — u bosishi bilan o'yin boshlanadi</span></span><span class="ringsend"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></span></button>
   <div class="card row"><div class="grow coin" id="coins">🪙 0</div><button class="tm" id="toshop" style="padding:8px 14px">🛒 Toshlar bozori</button></div>
   <button class="btn" data-go="games">⚡ O'ynash</button>
   <button class="btn ghost" id="tochat">💬 Chatlar</button>
@@ -194,9 +219,7 @@ textarea{width:100%;box-sizing:border-box;background:#252a3d;border:1px solid #3
     <button class="card tile2" data-page="training"><span>🧠</span><b>Trening</b></button>
     <button class="card tile2" data-page="league" data-arg="s"><span>⛀</span><b>Shashka ligasi</b></button>
     <button class="card tile2" data-page="league" data-arg="x"><span>♞</span><b>Shaxmat ligasi</b></button>
-    <button class="card tile2" data-page="league" data-arg="r"><span>👥</span><b>Takliflar ligasi</b></button>
     <button class="card tile2" data-page="titles"><span>🎖</span><b>Unvonlar</b></button>
-    <button class="card tile2" data-page="active"><span>🔥</span><b>Eng faol ishtirokchilar</b></button>
     <button class="card tile2" data-page="likes"><span>❤️</span><b>Eng ko'p layk egasi</b></button>
     <button class="card tile2" data-page="sellers"><span>💰</span><b>Eng ko'p sotganlar</b></button>
     <button class="card tile2" data-page="support"><span>🤲</span><b>Loyihani qo'llab-quvvatlash</b></button>
@@ -227,7 +250,7 @@ textarea{width:100%;box-sizing:border-box;background:#252a3d;border:1px solid #3
 </section>
 
 <section id="rating" class="hide"><h2>Reyting</h2><div class="seg" data-seg></div><div id="race"></div>
-  <div class="card hide" id="rform"><b>Musobaqa e'lon qilish</b><input id="rtitle" maxlength="60" placeholder="Musobaqa nomi"><input id="rprize" maxlength="150" placeholder="G'olibga nima sovg'a"><input id="rhours" type="number" inputmode="numeric" placeholder="Davomiyligi (soat), masalan 48"><button class="btn" id="rmake">Boshlash</button><button class="btn ghost" id="rstop">Musobaqani o'chirish</button></div><div class="podium" id="podium"></div><div id="list"></div><div class="card" id="mine"></div></section>
+  <div class="card hide" id="rform"><b>Musobaqa e'lon qilish</b><input id="rtitle" maxlength="60" placeholder="Musobaqa nomi"><input id="rprize" maxlength="150" placeholder="G'olibga nima sovg'a"><input id="rhours" type="number" inputmode="numeric" placeholder="Davomiyligi (soat), masalan 48"><button class="btn" id="rmake">Boshlash</button><button class="btn ghost" id="rstop">Musobaqani o'chirish</button></div><div class="podium" id="podium"></div><div class="card hide" id="rgift"></div><div id="list"></div><div class="card" id="mine"></div></section>
 
 <section id="friends" class="hide">
   <h2>Do'stlar</h2>
@@ -239,7 +262,8 @@ textarea{width:100%;box-sizing:border-box;background:#252a3d;border:1px solid #3
   <h3>🏆 Eng ko'p taklif qilganlar</h3><div id="toplist"></div>
 </section>
 
-<section id="pick" class="hide"><h2 id="pickh">Kim bilan o'ynaysiz?</h2><div id="picklist"></div>
+<section id="pick" class="hide"><h2 id="pickh">Kim bilan o'ynaysiz?</h2>
+  <div class="card" id="pickopt"><div class="seg" data-seg></div><div class="mut">Necha daqiqalik?</div><div class="grid g5" id="ptimes" style="margin:10px 0 0"></div></div><div id="picklist"></div>
   <button class="btn" id="bylink">🔗 Havola orqali chaqirish</button><button class="btn ghost" data-go="games">⬅ Orqaga</button></section>
 
 <section id="player" class="hide">
@@ -509,8 +533,11 @@ const BOARDS=[['Klassik','#f7f3ea','#a8825c'],['Yashil','#eeeed2','#769656'],['K
   ['Pushti','#f8e1e7','#b86b85'],['Feruza','#dcf1ee','#3f8f88'],['Qizil','#f5dcd3','#a84b3c'],['Tun','#c9ced8','#46526b'],['Oltin','#fdf0c4','#b8912f']]
   .map(([name,l,d],i)=>({id:'b'+i,kind:'b',name,price:i*10,spec:{l,d}}));
 // takliflar soni bo'yicha unvonlar: har 5 kishiga bittadan
-const TITLES=['askari','yefreytori','kichik serjanti','serjanti','katta serjanti','starshinasi','praporshchigi','katta praporshchigi','kichik leytenanti','leytenanti','katta leytenanti','kapitani','mayori','podpolkovnigi','polkovnigi','general-mayori','general-leytenanti','general-polkovnigi','armiya generali','marshali'].map(t=>"O'yin "+t);
-const titleOf=n=>n<5?'':TITLES[Math.min(20,Math.floor(n/5))-1];
+const TITLES=['askari','yefreytori','kichik serjanti','serjanti','katta serjanti','starshinasi','praporshchigi','katta praporshchigi','kichik leytenanti','leytenanti','katta leytenanti','kapitani','mayori','podpolkovnigi','polkovnigi','general-mayori','general-leytenanti','general-polkovnigi','armiya generali','marshali','eksperti','murabbiyi'].map(t=>"O'yin "+t);
+// i-unvon uchun kerakli ball; n = shashka va shaxmat balidan kattasi
+const titleAt=i=>i<20?1050+50*i:i==20?2150:2300;
+const titleIdx=n=>{let i=-1;while(i<TITLES.length-1&&(n||0)>=titleAt(i+1))i++;return i;};
+const titleOf=n=>TITLES[titleIdx(n)]||'';
 const puzBoard=p=>[...Array(8)].map((_,r)=>[...p.slice(r*8,r*8+8)].map(c=>c=='.'?null:{s:c.toLowerCase(),q:c!=c.toLowerCase()}));
 const puzState=p=>({b:[...Array(8)].map((_,r)=>[...p.slice(r*8,r*8+8)].map(c=>c=='.'?null:c)),cas:'',ep:null,half:0,reps:[]});
 // damkaga chiqqanda ko'rinadigan effektlar
@@ -550,7 +577,7 @@ const person=(u,sub,right,left_)=>link(el('div','row card',left_||'',avatar(u),e
 const rates=u=>'Shashka '+u.rating+' · Shaxmat '+u.crating;
 const empty=t=>el('div','card mut',t);
 const fill=(box,list,row,text)=>$(box).replaceChildren(...(list.length?list.map(row):[empty(text)]));
-const level=r=>r<1100?"Boshlovchi":r<1300?'Havaskor':r<1500?'Usta':r<1700?'Ekspert':'Professional';
+const level=r=>r<1100?"Boshlovchi":r<1300?'Havaskor':r<1500?'Usta':r<1700?'Mohir':'Professional';
 function show(id){
   ['home','games','rating','friends','pick','player','history','tours','tour','market','make','chat','page','mg','play'].forEach(x=>$(x).classList.toggle('hide',x!=id));
   $('nav').classList.toggle('hide',id=='play'||id=='mg');
@@ -584,7 +611,7 @@ function render(){
   $('online').replaceChildren(...(H.online.length?H.online.map(o=>link(el('div','',avatar({...o,online:true}),el('div','name',o.name),el('div','mut',String(o.rating))),o.id)):[el('span','mut',"Hozircha boshqa o'yinchi yo'q")]));
   fill('recent',H.recent,histRow,"Hali o'yin o'ynamagansiz");
   $('podium').replaceChildren(...[1,0,2].filter(i=>H.top[i]).map(i=>{const t=H.top[i];
-    return link(el('div','card'+(i?'':' first'),crown(i),avatar(t),el('div','name',t.name),el('div','num',String(t.rating))),t.id);}));
+    return link(el('div','card'+(i?'':' first'),crown(i),avatar(t),el('div','name',t.name),el('div','num',String(t.rating)),H.rprize?.[i]?el('div','coin prz',giftTxt(H.rprize[i])):''),t.id);}));
   $('list').replaceChildren(...H.top.slice(3).map((t,i)=>person(t,level(t.rating)+' · '+t.wins+" g'alaba",el('b','',String(t.rating)),el('b','mut',String(i+4)))));
   $('mine').replaceChildren(el('div','row',avatar(u),el('div','grow',el('b','',"Sizning o'rningiz"),el('div','mut',KN_[kind]+' reytingi '+(kind=='x'?u.crating:u.rating))),el('div','big','#'+H.rank)));
   const fr=f=>person(f,(f.busy?"🎮 O'ynamoqda":f.online?'Onlayn':'Oflayn')+' · '+rates(f),el('b','mut','›'));
@@ -616,7 +643,7 @@ async function profile(id,self){
   try{
     P=await api('player',{id});who=self||(H&&P.id==H.me)?null:P.id;
     $('av3').replaceChildren(avatar(P));$('nm3').textContent=P.name;
-    $('st3').textContent=(P.online?'🟢 Onlayn':'Oflayn')+' · ◆ '+level(Math.max(P.stats.s.rating,P.stats.x.rating))+(titleOf(P.invited.length)?' · 🎖 '+titleOf(P.invited.length):'');
+    $('st3').textContent=(P.online?'🟢 Onlayn':'Oflayn')+' · ◆ '+level(Math.max(P.stats.s.rating,P.stats.x.rating))+(titleOf(Math.max(P.stats.s.rating,P.stats.x.rating))?' · 🎖 '+titleOf(Math.max(P.stats.s.rating,P.stats.x.rating)):'');
     $('urates').replaceChildren(stat(P.stats.s.rating,'⛀ Shashka'),stat(P.stats.x.rating,'♞ Shaxmat'));
     $('challenge').classList.toggle('hide',who==null);
     $('challenge').disabled=!!P.busy;$('challenge').textContent=P.busy?"🎮 O'ynamoqda":"📞 O'yin taklif qilish";$('ask').classList.add('hide');
@@ -646,6 +673,8 @@ function chooser(box,values,labels,initial,pick){
 }
 const ten=[1,2,3,4,5,6,7,8,9,10];
 chooser('times',ten,ten.map(String),5,v=>minutes=v);
+chooser('ptimes',ten,ten.map(String),5,v=>minutes=v);
+$('ringbtn').onclick=()=>pick('friend');
 chooser('ctimes',ten,ten.map(String),null,v=>{
   if(sending)return;sending=true;
   api('challenge',{to:who,minutes:v,casual:ccas}).then(open).catch(fail).finally(()=>sending=false);
@@ -664,6 +693,7 @@ function tick(d){const s=Math.max(0,Math.floor((d.dataset.end-Date.now()-skew)/1
   d.replaceChildren(...[[Math.floor(s/86400),'kun'],[Math.floor(s/3600)%24,'soat'],[Math.floor(s/60)%60,'daqiqa'],[s%60,'soniya']].map(([v,t])=>el('div','',el('b','',String(v).padStart(2,'0')),el('span','mut',t))));}
 setInterval(()=>document.querySelectorAll('.cd').forEach(tick),1000);
 // 1-3-o'rin tojlari: oltin, kumush, bronza
+const giftTxt=s=>(/^\p{Extended_Pictographic}/u.test(s)?'':'🎁 ')+s;
 function crown(i){
   const [a,b,j]=[['#ffe27a','#c98a12','#ff4d6d'],['#f4f7ff','#8a94ad','#4d7cff'],['#f3b07a','#9a5422','#2fc48d']][i],d=el('div','tcrown c'+(i+1));
   d.innerHTML=`<svg viewBox="0 0 64 48"><defs><linearGradient id="cr${i}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><path d="M8 40 4 12l15 12L32 5l13 19 15-12-4 28z" fill="url(#cr${i})" stroke="${b}" stroke-width="1.5" stroke-linejoin="round"/><rect x="8" y="39" width="48" height="7" rx="3" fill="url(#cr${i})" stroke="${b}"/><g fill="${a}" stroke="${b}"><circle cx="4" cy="11" r="3.5"/><circle cx="32" cy="5" r="4"/><circle cx="60" cy="11" r="3.5"/></g><g fill="${j}"><circle cx="32" cy="31" r="4.5"/><circle cx="19" cy="34" r="2.5"/><circle cx="45" cy="34" r="2.5"/></g></svg>`;
@@ -673,7 +703,7 @@ function podium(list,prizes,unit){
   const d=el('div','pod');
   d.append(...[1,0,2].map(i=>{const p=list[i],c=el('div','p'+(i+1),crown(i));
     if(p)c.append(avatar(p),el('div','name',p.name),el('b','',p.pts+' '+unit));else c.append(el('div','mut',"Bo'sh"));
-    if(prizes[i])c.append(el('div','coin','🎁 '+prizes[i]));return link(c,p&&p.id);}));
+    if(prizes[i])c.append(el('div','coin',giftTxt(prizes[i])));return link(c,p&&p.id);}));
   return d;
 }
 async function loadTours(){
@@ -1141,21 +1171,26 @@ function open(j){
       if(!g.puz&&(g.turn=='w'?g.tw:g.tk)<=Date.now()-got){g.status='done';g.winner=other_(g.turn);g.moves=[];draw();result();}
       return;
     }
-    if(++n%3||busy)return;
+    if(++n%(g.turn!=g.side?2:4)||busy)return;
     busy=true;
-    try{const id=g.id,x=await api(g.watch?'watch':'state',{id});if(g&&g.id==id&&x.ver>=g.ver)set(x);}catch(e){}
+    try{const id=g.id,x=await api(g.watch?'watch':'state',{id});if(g&&g.id==id&&!g.pending&&x.ver>=g.ver)set(x);}catch(e){}
     busy=false;
   },500);
 }
 function clock(s){
   let ms=g[s=='w'?'tw':'tk']; if(g.status=='play'&&g.turn==s)ms-=Date.now()-got;
-  const t=Math.ceil(Math.max(0,ms)/1000); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+  ms=Math.max(0,ms);if(ms<10000)return (ms/1000).toFixed(3);
+  const t=Math.ceil(ms/1000); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
 }
+// oxirgi 10 soniya: qizil, katta, millisekundli sanoq
+function clockEl(s){const b=el('b');b.dataset.s=s;paintClock(b);return b;}
+function paintClock(b){const t=clock(b.dataset.s);if(b.textContent!=t)b.textContent=t;b.classList.toggle('low',t.includes('.'));}
+setInterval(()=>{if(g&&g.status=='play'&&!g.replay&&cur=='play')document.querySelectorAll('#p1 b[data-s],#p2 b[data-s]').forEach(paintClock);},47);
 function players(){
   [[$('p1'),other_(g.side)],[$('p2'),g.side]].forEach(([box,s])=>{
     box.className='pl'+(g.status=='play'&&g.turn==s?' act':'');
     const p=g[s];
-    box.replaceChildren(el('span','name',(s=='w'?'⚪ ':g.kind=='x'?'⚫ ':'🔴 ')+(p?p.name+(p.bot?' 🤖':'')+(p.rating!=null?' ⭐'+p.rating:''):'Raqib kutilmoqda...')),el('b','',g.replay?'':clock(s)));
+    box.replaceChildren(el('span','name',(s=='w'?'⚪ ':g.kind=='x'?'⚫ ':'🔴 ')+(p?p.name+(p.bot?' 🤖':'')+(p.rating!=null?' ⭐'+p.rating:''):'Raqib kutilmoqda...')),g.replay?el('b'):clockEl(s));
     ttl(box.firstChild,p?.inv);
   });
 }
@@ -1209,8 +1244,26 @@ function draw(){
 }
 async function commit(m){
   if(g.bot){localMove(m);return;}
+  const mine=g,req={id:g.id,from:m.from,path:m.path,promo:m.promo};
+  try{ahead(m);}catch(e){}
   g.moves=[];sel=null;step=0;draw();
-  try{set(await api('move',{id:g.id,from:m.from,path:m.path,promo:m.promo}));}catch(e){fail(e);try{set(await api('state',{id:g.id}));}catch(x){}}
+  try{const j=await api('move',req);if(g===mine)set(j);}catch(e){fail(e);try{const j=await api('state',{id:req.id});if(g===mine)set(j);}catch(x){if(g===mine)g.pending=false;}}
+}
+function ahead(m){
+  const B=g.board.map(r=>r.slice()),[fr,fc]=m.from,[tr,tc]=m.path.at(-1);let cap,crown=null;
+  if(g.kind=='x'){
+    let p=B[fr][fc];cap=!!B[tr][tc];
+    if(p.toLowerCase()=='p'&&fc!=tc&&!B[tr][tc]){B[fr][tc]=null;cap=true;}
+    if(p.toLowerCase()=='k'&&Math.abs(tc-fc)==2){const a=tc>fc?7:0,b=tc>fc?tc-1:tc+1;B[tr][b]=B[tr][a];B[tr][a]=null;}
+    if(m.promo)p=p==p.toUpperCase()?m.promo.toUpperCase():m.promo;
+    B[fr][fc]=null;B[tr][tc]=p;
+  }else{
+    const full=moves(B,g.turn).find(x=>JSON.stringify([x.from,x.path])==JSON.stringify([m.from,m.path]));if(!full)return;
+    cap=full.cap.length>0;const was=B[fr][fc].q;B[fr][fc]={...B[fr][fc]};apply(B,full);if(!was&&B[tr][tc]?.q)crown=B[tr][tc].s;
+  }
+  const lm={from:m.from,path:m.path,cap},left=g[g.turn=='w'?'tw':'tk']-(Date.now()-got),side=g.turn;
+  g[side=='w'?'tw':'tk']=left;got=Date.now();g.turn=other_(side);g.board=B;g.check=false;g.lm=lm;g.pending=true;moved(lm);
+  if(crown)setTimeout(()=>{if(g)crownFx([tr,tc],crown);},0);
 }
 function choosePromo(list){
   const game=g,white=g.side=='w';
@@ -1251,7 +1304,7 @@ $('share').onclick=shareGame;
 $('quick').onclick=()=>api('quick',{minutes}).then(open).catch(fail);
 $('comp').onclick=()=>$('lv').classList.toggle('hide');
 let pickMode='friend';
-function pick(mode){pickMode=mode;$('pickh').textContent=mode=='online'?"Onlayn o'yinchilar":"Kim bilan o'ynaysiz?";$('bylink').classList.toggle('hide',mode=='online');show('pick');if(H)render();load();}
+function pick(mode){pickMode=mode;$('pickh').textContent=mode=='online'?"Onlayn o'yinchilar":"Kim bilan o'ynaysiz?";$('bylink').classList.toggle('hide',mode=='online');$('pickopt').classList.toggle('hide',mode=='online');[...$('ptimes').children].forEach((b,i)=>b.classList.toggle('sel',i+1==minutes));show('pick');if(H)render();load();}
 $('friend').onclick=()=>pick('friend');
 $('onl').onclick=()=>pick('online');
 $('bylink').onclick=()=>api('create',{minutes}).then(j=>{open(j);shareGame();}).catch(fail);
@@ -1321,9 +1374,10 @@ Object.assign(PAGES,{
     return [{s:'⛀ Shashka ligasi',x:'♞ Shaxmat ligasi',r:'👥 Takliflar ligasi'}[k],out];
   },
   async titles(){
-    const j=await api('titles'),cur_=Math.min(20,Math.floor(j.mine/5));
-    return ['Unvonlar',[el('div','card hero',el('div','big',j.mine+' kishi'),el('div','',titleOf(j.mine)?'🎖 '+titleOf(j.mine):"Hali unvon yo'q"),prog(j.mine>=100?5:j.mine%5,5)),
-      ...TITLES.map((t,i)=>el('div','card row'+(i+1==cur_?' me':''),el('span','num',j.mine>=(i+1)*5?'🎖':'🔒'),el('div','grow',el('b','',(i+1)+'. '+t),el('div','mut',(i+1)*5+" ta odam qo'shganda")),el('span','',i+1==cur_?'Siz':'')))]];
+    const j=await api('titles'),cur_=titleIdx(j.mine),next=cur_<TITLES.length-1?titleAt(cur_+1):0,prev=cur_<0?1000:titleAt(cur_);
+    return ['Unvonlar',[el('div','card hero',el('div','big',j.mine+' ball'),el('div','',titleOf(j.mine)?'🎖 '+titleOf(j.mine):"Hali unvon yo'q"),prog(next?Math.max(0,j.mine-prev):1,next?next-prev:1),el('div','mut',next?'Keyingi unvongacha '+(next-j.mine)+' ball':'Eng yuqori unvon!')),
+      el('div','mut',"Unvon shashka va shaxmat balingizning kattasiga qarab beriladi"),
+      ...TITLES.map((t,i)=>el('div','card row'+(i==cur_?' me':''),el('span','num',j.mine>=titleAt(i)?'🎖':'🔒'),el('div','grow',el('b','',(i+1)+'. '+t),el('div','mut',titleAt(i)+' balldan')),el('span','',i==cur_?'Siz':''))).reverse()]];
   },
   async likes(){
     const j=await api('likes');
@@ -1651,6 +1705,7 @@ render=function(){
   render0();ttl($('nm1'),H.ttl?.[H.me]);const d=H.gift;$('dgift').classList.toggle('hide',!d?.ready);
   if(d?.ready)$('dginfo').textContent=d.day+'-kun · +'+d.amount+' 🪙'+(d.streak?' · 🔥 '+d.streak+' kun ketma-ket':'');
   $('panelbtn').classList.toggle('hide',!H.owner);
+  renderPoyga();renderRprize();
 };
 
 // ===== telefonning "orqaga" tugmasi: ilovadan chiqmasdan oldingi bo'limga =====
@@ -1728,6 +1783,69 @@ function showCalling(j){
   left();$('calling').classList.remove('hide');
 }
 $('callx').onclick=async()=>{const me=calling;stopCalling();if(me)try{await api('resign',{id:me.id});}catch(e){fail(e);}};
+
+// ===== Sovg'a poygasi =====
+const PO={a:['🎮 Faol ishtirok','ball','🎁'],i:["👥 Do'st taklifi",'kishi','🍭']};
+const emoOf=(s,d)=>(String(s||'').match(/\p{Extended_Pictographic}\uFE0F?/u)||[d])[0];
+let poKey='';
+function renderPoyga(){
+  const P_=H.poyga;if(!P_)return;
+  const key=JSON.stringify([P_.a,P_.i]);if(key==poKey)return;poKey=key;
+  skew=P_.now-Date.now();
+  const ends=[P_.a,P_.i].filter(x=>x.cup).map(x=>x.ends);
+  const tile=t=>{const d=P_[t],[name,unit,emo]=PO[t],b=el('button','potile '+t,
+    el('b','poname',name),el('div','poimg',emoOf(d.prize,emo)),
+    el('div','poprize',d.prize?'🥇 '+d.prize.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u,''):"Sovg'a hali yozilmagan"),
+    el('div','mut',(d.cup?'Davriy':'Doimiy')+(d.places?' · '+d.places+" ta sovrinli o'rin":'')),
+    d.champ?el('div','pochamp',avatar(d.champ),el('span','name','👑 '+d.champ.name),el('small','',d.champ.n+' '+unit)):el('div','pochamp mut',"Chempion hali yo'q"),
+    el('div','pomine',d.place?d.place+"-o'rin · "+d.pts+' '+unit:t=='i'?"Birinchi do'stingizni chaqiring":"O'ynab ball to'plang"));
+    b.onclick=()=>page('poyga',t+(d.cup?':cup':''));return b;};
+  $('poyga').replaceChildren(el('div','pohead',el('span','live','● JONLI'),el('h2','',"Sovg'a poygasi")),
+    ends.length?el('div','',el('div','mut','Tugashiga qoldi'),countdown(Math.min(...ends))):el('div','mut','Doimiy reyting — boshidan hisoblanadi'),
+    el('div','grid g2',tile('a'),tile('i')));
+}
+PAGES.poyga=async function(arg='a'){
+  const [t,m]=String(arg).split(':'),mode=m=='cup'?'cup':'all',[name,unit]=PO[t];
+  const send_=d=>api('poyga',{tur:t,mode,...d});
+  const j=await send_({});skew=j.now-Date.now();
+  const again=()=>{poKey='';page('poyga',arg);};
+  const save_=d=>async()=>{try{await send_(d());note('Saqlandi');again();}catch(e){fail(e);}};
+  const seg=el('div','seg',btn('Doimiy',()=>page('poyga',t),mode=='all'?'sel':''),btn('⏳ Davriy',()=>page('poyga',t+':cup'),mode=='cup'?'sel':''));
+  const out=[seg,el('div','mut',t=='a'?"G'alaba 3, durang 2, mag'lubiyat 1 ball. Faqat odam bilan, kamida 10 yurishli o'yin sanaladi":"Havolangiz orqali kirib kanalga a'zo bo'lgan har bir yangi do'st 1 kishi")];
+  const none=mode=='cup'&&!j.cup,live=j.cup&&j.now<j.cup.ends;
+  if(none)out.push(el('div','card hero',el('div','big','⏳'),el('p','',"Davriy musobaqa hali e'lon qilinmagan")));
+  else{
+    if(j.cup)out.push(el('div','card hero',el('h3','',j.cup.title),live?countdown(j.cup.ends):el('div','mut','🏁 Musobaqa tugagan')));
+    out.push(el('div','card hero',podium(j.list.map(p=>({...p,pts:p.n})),j.prizes,unit),el('div','mut',j.mine.place?'Siz: '+j.mine.place+"-o'rin · "+j.mine.pts+' '+unit:"Siz hali ro'yxatda yo'qsiz")));
+    const rest=j.prizes.map((p,i)=>i>2&&p?el('div','row',el('b','',(i+1)+"-o'rin"),el('span','grow coin',giftTxt(p))):null).filter(Boolean);
+    if(rest.length)out.push(el('div','card',el('h3','',"Boshqa sovrinlar"),...rest));
+  }
+  if(j.admin){
+    const inp=j.prizes.map((v,i)=>{const x=input((i+1)+"-o'rin sovg'asi");x.value=v;return x;});
+    const prizes=()=>inp.map(x=>x.value);
+    if(mode=='all')out.push(el('div','card',el('h3','',"🎁 Sovg'a yozish (faqat siz)"),...inp,btn("Sovg'alarni saqlash",save_(()=>({prizes:prizes()})))));
+    else{
+      const title=input('Musobaqa nomi',60),hours=input('Davomiyligi (soat), masalan 168',5,'num');
+      const box=el('div','card',el('h3','',none||!live?"Yangi davriy musobaqa (faqat siz)":"🎁 Sovg'a yozish (faqat siz)"));
+      if(none||!live)box.append(title,hours,...inp,btn('🏁 Boshlash',save_(()=>({prizes:prizes(),title:title.value,hours:hours.value||'0'}))));
+      else box.append(...inp,btn("Sovg'alarni saqlash",save_(()=>({prizes:prizes()}))));
+      if(j.cup)box.append(btn("O'chirish",async()=>{if(confirm("Musobaqa o'chirilsinmi?")){try{await send_({stop:1});again();}catch(e){fail(e);}}},'btn ghost'));
+      out.push(box);
+    }
+  }
+  if(!none)out.push(...j.list.slice(3).map((p,i)=>person(p,p.n+' '+unit,'',el('b','mut',String(i+4)))));
+  if(t=='i')out.push(btn("🎁 Do'stlarni taklif qilish",invite));
+  return [name,out];
+};
+// umumiy reyting sovg'alari (egasi yozadi)
+let rpKey='';
+function renderRprize(){
+  const box=$('rgift');box.classList.toggle('hide',!H.owner);if(!H.owner)return;
+  const v=H.rprize||['','',''],key=kind+JSON.stringify(v);
+  if(key==rpKey||box.contains(document.activeElement))return;rpKey=key;
+  const inp=v.map((p,i)=>{const x=input((i+1)+"-o'rin sovg'asi");x.value=p;return x;});
+  box.replaceChildren(el('b','',"🎁 "+KN_[kind]+" reytingi sovg'alari"),...inp,btn("Saqlash",async()=>{try{document.activeElement?.blur();await api('rprize',{prizes:inp.map(x=>x.value)});note('Saqlandi');await load();}catch(e){fail(e);}}));
+}
 
 segs();
 const sp=W.initDataUnsafe?.start_param||'';
