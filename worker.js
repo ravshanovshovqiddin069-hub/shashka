@@ -858,7 +858,7 @@ async function view(db,id,me){
   const chat=(await all(db,'SELECT id,uid,text,at FROM msgs WHERE room=? ORDER BY id DESC LIMIT 30',g.id)).reverse();
   const hi=b&&b[c.r]>a[c.r]?b:a,x=g.kind=='x';
   const look={name:hi.name,skin:await specOf(db,x?'x':'s',x?hi.cskin:hi.skin),board:(BOARDS.find(v=>v.id==hi.board)||BOARDS[0]).spec};
-  return {me,minutes:g.minutes,opp:side=='w'?g.k:g.w,chat,look,casual:!!g.casual,fx:{w:a.fx,k:b?.fx},offer:g.offer,lm:g.lm?JSON.parse(g.lm):null,stake:st&&st[side],pts:side=='w'?g.pw:g.pk,id:g.id,kind:KIND(g.kind),tid:g.tid,call:!!call,side,status:g.status,turn:g.turn,winner:g.winner,delta:g.delta,open:g.open,ver:g.ver,
+  return {me,callee:call&&g.status=='wait'?(await user(db,call.target))?.name:undefined,minutes:g.minutes,opp:side=='w'?g.k:g.w,chat,look,casual:!!g.casual,fx:{w:a.fx,k:b?.fx},offer:g.offer,lm:g.lm?JSON.parse(g.lm):null,stake:st&&st[side],pts:side=='w'?g.pw:g.pk,id:g.id,kind:KIND(g.kind),tid:g.tid,call:!!call,side,status:g.status,turn:g.turn,winner:g.winner,delta:g.delta,open:g.open,ver:g.ver,
     board:g.kind=='x'?B.b:B,check:g.kind=='x'&&g.status=='play'&&inCheck(B.b,g.turn),
     tw:Math.max(0,left(g,'w')),tk:Math.max(0,left(g,'k')),
     w:a&&{name:a.name,rating:a[c.r],inv:await invites(db,a.id)},k:b&&{name:b.name,rating:b[c.r],bot:b.id<0,inv:await invites(db,b.id)},
@@ -921,7 +921,7 @@ async function membership(env,id){
 }
 const today=()=>new Date(Date.now()+5*3600000).toISOString().slice(0,10); // Toshkent kuni
 
-const incoming=(db,me)=>all(db,"SELECT g.id,g.minutes,g.kind,g.casual,u.id AS uid,u.name,u.photo,u.rating,u.crating FROM calls c JOIN games g ON g.id=c.game JOIN users u ON u.id=g.w WHERE c.target=? AND c.at>? AND g.status='wait' AND g.last>? ORDER BY c.at DESC LIMIT 3",me,Date.now()-900000,Date.now()-15000);
+const incoming=(db,me)=>all(db,"SELECT g.id,g.minutes,g.kind,g.casual,u.id AS uid,u.name,u.photo,u.rating,u.crating FROM calls c JOIN games g ON g.id=c.game JOIN users u ON u.id=g.w WHERE c.target=? AND c.at>? AND g.status='wait' AND g.last>? ORDER BY c.at DESC LIMIT 3",me,Date.now()-180000,Date.now()-15000);
 
 async function specOf(db,kind,id){
   if(!id)return builtin(kind,0).spec;
@@ -1048,7 +1048,11 @@ async function api(env,q,origin){
     return h;
   }
   if(a=='ping')return {calls:await incoming(db,me)};
-  if(a=='player'){const p=await profile(db,Number(q.id)||me);if(!p.error)Object.assign(p,await social(db,me,p.id),{busy:await playing(db,p.id)});if(mem.admin&&!p.error)p.un=(await user(db,p.id)).un;if(mem.admin&&!p.error)p.isAdmin=!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(p.id).first();return p;}
+  if(a=='player'){const p=await profile(db,Number(q.id)||me);if(!p.error)Object.assign(p,await social(db,me,p.id),{busy:await playing(db,p.id)});if(!p.error){
+    const x=await user(db,p.id);
+    p.rank={s:0,x:0};for(const k of ['s','x']){const c=col(k);p.rank[k]=(await db.prepare(`SELECT COUNT(*)+1 AS n FROM users WHERE id>0 AND ${c.r}>?`).bind(x[c.r]).first()).n;}
+    p.nfriends=(await friendList(db,p.id)).length;p.recent=await history(db,p.id,8);
+    p.stones=(await db.prepare("SELECT COUNT(*) AS n FROM gifts WHERE dst=? AND type='skin'").bind(p.id).first()).n;}if(mem.admin&&!p.error)p.un=(await user(db,p.id)).un;if(mem.admin&&!p.error)p.isAdmin=!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(p.id).first();return p;}
   if(a=='setadmin'){
     if(!mem.admin)return {error:"Adminlarni faqat bot egasi tayinlaydi"};
     const id=Number(q.id);
