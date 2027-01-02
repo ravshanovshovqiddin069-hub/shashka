@@ -264,10 +264,10 @@ async function isFriend(db,a,b){
   if(r)return r.status=='ok';
   return !!await db.prepare('SELECT 1 AS x FROM refs WHERE paid=1 AND ((id=?1 AND ref=?2) OR (id=?2 AND ref=?1))').bind(a,b).first();
 }
-const friendList=(db,me)=>all(db,`SELECT ${BASIC} FROM users u WHERE u.id!=?1 AND (
-  EXISTS(SELECT 1 FROM friends f WHERE f.status='ok' AND ((f.a=?1 AND f.b=u.id) OR (f.b=?1 AND f.a=u.id)))
-  OR (EXISTS(SELECT 1 FROM refs r WHERE r.paid=1 AND ((r.id=?1 AND r.ref=u.id) OR (r.ref=?1 AND r.id=u.id)))
-      AND NOT EXISTS(SELECT 1 FROM friends f WHERE (f.a=?1 AND f.b=u.id) OR (f.b=?1 AND f.a=u.id)))
+const friendList=(db,me)=>all(db,`SELECT ${BASIC} FROM users u WHERE u.id!=?1 AND u.id IN (
+  SELECT b FROM friends WHERE a=?1 AND status='ok' UNION SELECT a FROM friends WHERE b=?1 AND status='ok'
+  UNION SELECT x.uid FROM (SELECT ref AS uid FROM refs WHERE id=?1 AND paid=1 UNION SELECT id FROM refs WHERE ref=?1 AND paid=1) x
+    WHERE NOT EXISTS(SELECT 1 FROM friends f WHERE (f.a=?1 AND f.b=x.uid) OR (f.a=x.uid AND f.b=?1))
   ) ORDER BY seen DESC LIMIT 100`,me);
 // turnir chempionlari (toj)
 const champs=async(db)=>(await all(db,"SELECT DISTINCT p.uid FROM tp p JOIN tours t ON t.id=p.tid WHERE t.ends<?1 AND p.games>0 AND NOT EXISTS(SELECT 1 FROM tp o WHERE o.tid=p.tid AND o.games>0 AND (o.pts>p.pts OR (o.pts=p.pts AND o.wins>p.wins)))",Date.now())).map(x=>x.uid);
@@ -561,7 +561,7 @@ async function broadcastStep(env){
   await kvSet(db,'bc',JSON.stringify(bc));
   return bc;
 }
-const PLUS=['block','report','live','watch','replay','claim','panel','bc','bcstep','repdone','mute'];
+const PLUS=['ask','users','tglink','invcup','rjoin','rview','block','report','live','watch','replay','claim','panel','bc','bcstep','repdone','mute'];
 async function plus(env,q,me,name,mem){
   const db=env.DB,a=q.action,to=Number(q.to);
   if(a=='block'){
@@ -601,8 +601,39 @@ async function plus(env,q,me,name,mem){
     if(!r.meta.changes)return {error:'Bugungi sovg\'ani olgansiz'};
     return {amount:d.amount};
   }
+  if(a=='rjoin'){
+    const r=await raceOf(db,q.kind,me);
+    if(!r||Date.now()>r.ends)return {error:'Musobaqa tugagan'};
+    await db.prepare('INSERT OR IGNORE INTO rp(rid,uid) VALUES(?,?)').bind(r.id,me).run();
+    return {ok:1};
+  }
+  if(a=='rview')return {race:await raceOf(db,q.kind,me),now:Date.now()};
+  if(a=='invcup'){
+    if(q.stop||q.title!=null){
+      if(!mem.admin)return {error:'Faqat bot egasi uchun'};
+      if(q.stop)await db.prepare("DELETE FROM kv WHERE k='invcup'").run();
+      else{
+        const title=String(q.title).trim().slice(0,60),hours=Math.max(1,Math.min(2160,Number(q.hours)||0));
+        if(!title||!Number(q.hours))return {error:'Nomi va davomiyligini yozing'};
+        await kvSet(db,'invcup',JSON.stringify({title,prizes:[0,1,2].map(i=>String(q.prizes?.[i]||'').slice(0,100)),begins:Date.now(),ends:Date.now()+hours*3600000}));
+      }
+    }
+    const cup=JSON.parse(await kvGet(db,'invcup')||'null');
+    return {cup,admin:mem.admin,me,now:Date.now(),list:cup?await all(db,'SELECT u.id,u.name,u.photo,u.seen,COUNT(*) AS n FROM refs r JOIN users u ON u.id=r.ref WHERE r.paid=1 AND r.at>=? AND r.at<=? GROUP BY u.id ORDER BY n DESC,MAX(r.at),u.id LIMIT 100',cup.begins,cup.ends):[]};
+  }
   // faqat bot egasi
   if(!mem.admin)return {error:'Faqat bot egasi uchun'};
+  if(a=='users'){
+    const off=Math.max(0,Number(q.off)||0);
+    const list=await all(db,'SELECT id,name,photo,seen,un,coins FROM users WHERE id>0 AND id!=? ORDER BY seen DESC,id LIMIT 51 OFFSET ?',me,off);
+    return {list:list.slice(0,50),more:list.length>50,off};
+  }
+  if(a=='tglink'){
+    const u=await user(db,to); if(!u||to<0)return {error:"O'yinchi topilmadi"};
+    const safe=u.name.replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+    const r=await tg(env,'sendMessage',{chat_id:me,parse_mode:'HTML',text:`\ud83d\udc64 <a href="tg://user?id=${to}">${safe||'Foydalanuvchi'}</a>\nLichkasini ochish uchun ism ustiga bosing.`});
+    return r.ok?{ok:1}:{error:'Havola yuborilmadi. Botga /start bosib qayta urinib ko\'ring'};
+  }
   if(a=='bc'){
     const text=String(q.text||'').trim().slice(0,1000); if(!text)return {error:'Xabar matnini yozing'};
     const old=JSON.parse(await kvGet(db,'bc')||'null'); if(old&&!old.done)return {error:'Oldingi xabar hali yuborilmoqda'};
@@ -617,6 +648,34 @@ async function plus(env,q,me,name,mem){
     fresh:await n('SELECT COUNT(*) AS n FROM users WHERE id>0 AND joined>=?',day),online:await n('SELECT COUNT(*) AS n FROM users WHERE id>0 AND seen>?',Date.now()-60000),
     games:await n("SELECT COUNT(*) AS n FROM games WHERE status='done' AND k IS NOT NULL AND last>=?",day),bc:JSON.parse(await kvGet(db,'bc')||'null'),
     reports:await all(db,'SELECT r.id,r.text,r.at,r.dst,r.src,x.name AS sn,y.name AS dn,y.muted FROM reports r JOIN users x ON x.id=r.src JOIN users y ON y.id=r.dst WHERE r.done=0 ORDER BY r.id DESC LIMIT 40')};
+}
+
+// ===== tanga so'rash =====
+async function askCoins(env,me,name,origin){
+  const db=env.DB,k='ask_'+me,day=dayName(0),o=await kvGet(db,'owner');
+  if(!o)return {error:"Hozircha so'rov yuborib bo'lmaydi"};
+  const old=JSON.parse(await kvGet(db,k)||'null');
+  if(old?.day==day)return {error:"Bugun so'rov yuborgansiz. Ertaga yana so'rashingiz mumkin"};
+  const u=await user(db,me),tok=crypto.randomUUID().slice(0,8);
+  await kvSet(db,k,JSON.stringify({day,tok}));
+  // tugmalar ishlashi uchun webhookga callback_query ni ham qo'shamiz
+  await tg(env,'setWebhook',{url:origin+'/tg',secret_token:await secret(env.BOT_TOKEN),allowed_updates:['message','callback_query']});
+  const r=await tg(env,'sendMessage',{chat_id:Number(o),text:`\ud83e\ude99 Tanga so'rovi\nKim: ${name}${u.un?' (@'+u.un+')':''}\nID: ${me}\nHozir: ${u.coins||0} tanga`,
+    reply_markup:{inline_keyboard:[[{text:'+100 \ud83e\ude99',callback_data:`g:${me}:100:${tok}`},{text:'+500 \ud83e\ude99',callback_data:`g:${me}:500:${tok}`}]]}});
+  if(!r.ok){await db.prepare('DELETE FROM kv WHERE k=?').bind(k).run();return {error:"So'rov yuborilmadi, keyinroq urinib ko'ring"};}
+  return {ok:1};
+}
+async function giveCoins(env,cb){
+  const db=env.DB,[t,uid,n,tok]=String(cb.data||'').split(':'),say=text=>tg(env,'answerCallbackQuery',{callback_query_id:cb.id,text});
+  if(t!='g'||String(cb.from.id)!=await kvGet(db,'owner')||!['100','500'].includes(n))return say("Ruxsat yo'q");
+  const raw=await kvGet(db,'ask_'+uid),st=JSON.parse(raw||'null');
+  if(!st||st.tok!=tok||st.done)return say('Bu so\'rov eskirgan yoki berib bo\'lingan');
+  const r=await db.prepare('UPDATE kv SET v=? WHERE k=? AND v=?').bind(JSON.stringify({...st,done:true}),'ask_'+uid,raw).run();
+  if(!r.meta.changes)return say('Berib bo\'lingan');
+  await addCoins(db,Number(uid),Number(n));
+  await say('\u2705 +'+n+' tanga berildi');
+  if(cb.message)await tg(env,'editMessageText',{chat_id:cb.message.chat.id,message_id:cb.message.message_id,text:cb.message.text+'\n\n\u2705 +'+n+' tanga berildi'});
+  await tg(env,'sendMessage',{chat_id:Number(uid),text:'\ud83c\udf81 Sizga +'+n+' tanga berildi!'});
 }
 const enc=new TextEncoder();
 async function hmac(key,msg){
@@ -667,7 +726,7 @@ async function tables(db){
     'best(uid INTEGER,game TEXT,score INTEGER,PRIMARY KEY(uid,game))',
     'ctour(id TEXT PRIMARY KEY,kind TEXT,title TEXT,p1 TEXT,p2 TEXT,p3 TEXT,begins INTEGER,ends INTEGER)',
     'ctm(tid TEXT,cid TEXT,PRIMARY KEY(tid,cid))',
-    'blocks(uid INTEGER,target INTEGER,PRIMARY KEY(uid,target))',
+    'blocks(uid INTEGER,target INTEGER,PRIMARY KEY(uid,target))','rp(rid TEXT,uid INTEGER,PRIMARY KEY(rid,uid))',
     'reports(id INTEGER PRIMARY KEY AUTOINCREMENT,src INTEGER,dst INTEGER,text TEXT,at INTEGER,done INTEGER DEFAULT 0)'
   ].map(t=>db.prepare('CREATE TABLE IF NOT EXISTS '+t)));
   // eski bazaga yangi ustunlar (bor bo'lsa xato beradi va o'tkazib yuboriladi)
@@ -676,8 +735,12 @@ async function tables(db){
     'users ADD COLUMN wheel TEXT','games ADD COLUMN kind TEXT DEFAULT \'s\'','games ADD COLUMN tid TEXT','refs ADD COLUMN paid INTEGER DEFAULT 1',
     'users ADD COLUMN coins INTEGER DEFAULT 0','users ADD COLUMN spins INTEGER DEFAULT 0','users ADD COLUMN wc INTEGER DEFAULT 0','users ADD COLUMN skin TEXT','users ADD COLUMN cskin TEXT',
     'games ADD COLUMN lm TEXT','games ADD COLUMN offer TEXT','games ADD COLUMN st TEXT','games ADD COLUMN pw INTEGER','games ADD COLUMN pk INTEGER',
-    'tours ADD COLUMN prize2 TEXT','tours ADD COLUMN prize3 TEXT','users ADD COLUMN board TEXT','users ADD COLUMN sup TEXT','games ADD COLUMN ws INTEGER','games ADD COLUMN ks INTEGER','games ADD COLUMN casual INTEGER DEFAULT 0','users ADD COLUMN fx TEXT','users ADD COLUMN rem INTEGER','users ADD COLUMN remn INTEGER DEFAULT 0','daily ADD COLUMN mgc INTEGER DEFAULT 0','games ADD COLUMN at INTEGER','games ADD COLUMN hist TEXT','users ADD COLUMN muted INTEGER DEFAULT 0','users ADD COLUMN dg TEXT','users ADD COLUMN dgn INTEGER DEFAULT 0','users ADD COLUMN joined INTEGER'])
+    'tours ADD COLUMN prize2 TEXT','tours ADD COLUMN prize3 TEXT','users ADD COLUMN board TEXT','users ADD COLUMN sup TEXT','games ADD COLUMN ws INTEGER','games ADD COLUMN ks INTEGER','games ADD COLUMN casual INTEGER DEFAULT 0','users ADD COLUMN fx TEXT','users ADD COLUMN rem INTEGER','users ADD COLUMN remn INTEGER DEFAULT 0','daily ADD COLUMN mgc INTEGER DEFAULT 0','games ADD COLUMN at INTEGER','games ADD COLUMN hist TEXT','games ADD COLUMN rid TEXT','users ADD COLUMN un TEXT','users ADD COLUMN muted INTEGER DEFAULT 0','users ADD COLUMN dg TEXT','users ADD COLUMN dgn INTEGER DEFAULT 0','users ADD COLUMN joined INTEGER'])
     try{await db.prepare('ALTER TABLE '+c).run();}catch(e){}
+  // indekslar: har so'rovda butun jadval o'qilmasin (D1 bepul limiti o'qilgan qatorlar bo'yicha)
+  await db.batch(['games(w)','games(k)','games(status,last)','games(rid)','msgs(room,id)','refs(ref,paid)','calls(target,at)','calls(game)',
+    'friends(b,status)','dm(dst,seen)','dm(src,dst)','users(seen)','users(rating DESC,wins DESC)','users(crating DESC,cwins DESC)','gifts(dst,type)','likes(target)','tp(uid)','cm(uid)','races(kind,begins)']
+    .map(x=>db.prepare('CREATE INDEX IF NOT EXISTS i_'+x.replace(/ DESC/g,'').replace(/\W+/g,'_')+' ON '+x)));
   for(const b of BOTS)await db.prepare('INSERT OR IGNORE INTO users(id,name,photo,rating,peak,crating,cpeak,seen) VALUES(?,?,?,?,?,?,?,?)').bind(b.id,b.name,b.photo,b.rating,b.rating,b.crating,b.crating,Date.now()).run();
   ready=true;
 }
@@ -783,6 +846,7 @@ async function timeout(db,g){
   }
 }
 const legal=(g,B,side)=>g.kind=='x'?cMoves(B,side).map(m=>({from:m.from,path:m.path,promo:m.promo})):moves(B,side).map(m=>({from:m.from,path:m.path}));
+const invites=async(db,id)=>(await db.prepare('SELECT COUNT(*) AS n FROM refs WHERE ref=? AND paid=1').bind(id).first()).n;
 async function view(db,id,me){
   const g=await game(db,id); if(!g)return {error:"O'yin topilmadi"};
   await timeout(db,g);
@@ -797,7 +861,7 @@ async function view(db,id,me){
   return {me,minutes:g.minutes,opp:side=='w'?g.k:g.w,chat,look,casual:!!g.casual,fx:{w:a.fx,k:b?.fx},offer:g.offer,lm:g.lm?JSON.parse(g.lm):null,stake:st&&st[side],pts:side=='w'?g.pw:g.pk,id:g.id,kind:KIND(g.kind),tid:g.tid,call:!!call,side,status:g.status,turn:g.turn,winner:g.winner,delta:g.delta,open:g.open,ver:g.ver,
     board:g.kind=='x'?B.b:B,check:g.kind=='x'&&g.status=='play'&&inCheck(B.b,g.turn),
     tw:Math.max(0,left(g,'w')),tk:Math.max(0,left(g,'k')),
-    w:a&&{name:a.name,rating:a[c.r]},k:b&&{name:b.name,rating:b[c.r],bot:b.id<0},
+    w:a&&{name:a.name,rating:a[c.r],inv:await invites(db,a.id)},k:b&&{name:b.name,rating:b[c.r],bot:b.id<0,inv:await invites(db,b.id)},
     moves:g.status=='play'&&g.turn==side?legal(g,B,side):[]};
 }
 async function join(db,g,me){
@@ -857,7 +921,7 @@ async function membership(env,id){
 }
 const today=()=>new Date(Date.now()+5*3600000).toISOString().slice(0,10); // Toshkent kuni
 
-const incoming=(db,me)=>all(db,"SELECT g.id,g.minutes,g.kind,g.casual,u.id AS uid,u.name,u.photo,u.rating,u.crating FROM calls c JOIN games g ON g.id=c.game JOIN users u ON u.id=g.w WHERE c.target=? AND g.status='wait' AND g.last>? ORDER BY c.at DESC LIMIT 3",me,Date.now()-15000);
+const incoming=(db,me)=>all(db,"SELECT g.id,g.minutes,g.kind,g.casual,u.id AS uid,u.name,u.photo,u.rating,u.crating FROM calls c JOIN games g ON g.id=c.game JOIN users u ON u.id=g.w WHERE c.target=? AND c.at>? AND g.status='wait' AND g.last>? ORDER BY c.at DESC LIMIT 3",me,Date.now()-900000,Date.now()-15000);
 
 async function specOf(db,kind,id){
   if(!id)return builtin(kind,0).spec;
@@ -868,9 +932,9 @@ async function specOf(db,kind,id){
 async function raceOf(db,kind,me){
   const r=await db.prepare('SELECT * FROM races WHERE kind=? ORDER BY begins DESC LIMIT 1').bind(KIND(kind)).first();
   if(!r||Date.now()>r.ends+3*86400000)return null;
-  const rows=await all(db,"SELECT u.id,u.name,u.photo,u.seen,SUM(x.p) AS pts FROM (SELECT w AS uid,pw AS p FROM games WHERE status='done' AND k IS NOT NULL AND COALESCE(casual,0)=0 AND kind=?1 AND last BETWEEN ?2 AND ?3 UNION ALL SELECT k,pk FROM games WHERE status='done' AND k IS NOT NULL AND COALESCE(casual,0)=0 AND kind=?1 AND last BETWEEN ?2 AND ?3) x JOIN users u ON u.id=x.uid AND u.id>0 GROUP BY u.id ORDER BY pts DESC,u.id LIMIT 500",r.kind,r.begins,r.ends);
+  const rows=await all(db,"SELECT u.id,u.name,u.photo,u.seen,COALESCE(SUM(x.p),0) AS pts FROM rp JOIN users u ON u.id=rp.uid LEFT JOIN (SELECT w AS uid,pw AS p FROM games WHERE status='done' AND rid=?1 UNION ALL SELECT k,pk FROM games WHERE status='done' AND rid=?1) x ON x.uid=rp.uid WHERE rp.rid=?1 GROUP BY u.id ORDER BY pts DESC,u.id LIMIT 500",r.id);
   const i=rows.findIndex(x=>x.id==me);
-  return {...r,now:Date.now(),top:rows.slice(0,10),mine:i<0?null:{place:i+1,pts:rows[i].pts}};
+  return {...r,now:Date.now(),n:rows.length,list:rows.slice(0,100),top:rows.slice(0,10),mine:i<0?null:{place:i+1,pts:rows[i].pts}};
 }
 async function skinList(db,me,kind){
   const u=await user(db,me),owned=new Set((await all(db,'SELECT skin FROM owns WHERE uid=?',me)).map(x=>x.skin));
@@ -889,9 +953,15 @@ async function findSkin(db,id){
 }
 const WHEEL=[{c:10,p:18},{c:20,p:16},{c:30,p:14},{c:40,p:12},{c:50,p:9},{c:60,p:7},{c:70,p:5},{s:3,p:6},{s:5,p:3},{r:10,p:10}];
 // hozir o'ynayotganlar (soati tugamagan o'yinlar)
-const BUSY="status='play' AND last+CASE turn WHEN 'w' THEN tw ELSE tk END>";
+const INVITE="\u265f Do'stingizni yuta olasizmi? \ud83d\ude0f\n\nShashka va shaxmat Telegramning o'zida: onlayn jang, turnirlar, klublar va reyting \ud83c\udfc6\n\n\ud83c\udf81 Yangi kirganlarga 100 tanga!\n\n\ud83d\udc49 ";
+const BUSY="status='play' AND last>CAST(strftime('%s','now') AS INTEGER)*1000-900000 AND last+CASE turn WHEN 'w' THEN tw ELSE tk END>";
 const playing=async(db,id)=>id>0&&!!await db.prepare('SELECT 1 AS x FROM games WHERE '+BUSY+'? AND (w=? OR k=?)').bind(Date.now(),id,id).first();
 const botsOn=async db=>await kvGet(db,'bots')!=='0';
+const memo=new Map();
+async function cached(key,get){
+  const c=memo.get(key);if(c&&Date.now()-c.at<300000&&!globalThis.NOCACHE)return c.v;
+  const v=await get();memo.set(key,{v,at:Date.now()});return v;
+}
 async function home(db,me,kind,admin){
   const c=col(kind),since=Date.now()-60000,u=await user(db,me);
   const rank=(await db.prepare(`SELECT COUNT(*)+1 AS n FROM users WHERE id>0 AND ${c.r}>?`).bind(u[c.r]).first()).n;
@@ -900,13 +970,14 @@ async function home(db,me,kind,admin){
     count:(await db.prepare('SELECT COUNT(*) AS n FROM users WHERE id>0 AND seen>?').bind(since).first()).n,
     botsOn:await botsOn(db),
     online:(await all(db,`SELECT id,name,photo,rating,crating,(id>0 AND EXISTS(SELECT 1 FROM games WHERE ${BUSY}?1 AND (w=users.id OR k=users.id))) AS busy FROM users WHERE (id>0 AND seen>?2 AND id!=?3) OR (id<0 AND ?4=1) ORDER BY (id<0) DESC,rating DESC LIMIT 24`,Date.now(),since,me,(await botsOn(db))?1:0)),
-    top:await all(db,`SELECT id,name,photo,seen,(SELECT COUNT(*) FROM refs WHERE ref=users.id AND paid=1) AS inv,${c.r} AS rating,${c.w} AS wins FROM users WHERE id>0 ORDER BY ${c.r} DESC,${c.w} DESC,id LIMIT 50`),
+    top:await all(db,`SELECT id,name,photo,seen,${c.r} AS rating,${c.w} AS wins FROM users WHERE id>0 ORDER BY ${c.r} DESC,${c.w} DESC,id LIMIT 50`),
     recent:await history(db,me,5),
     friends:(await friendList(db,me))
       .map(f=>({...f,online:f.seen>since})),
     invited:await all(db,'SELECT u.id,u.name,u.photo,u.rating,u.crating FROM refs r JOIN users u ON u.id=r.id WHERE r.ref=? ORDER BY r.at DESC LIMIT 100',me),
-    inviters:await all(db,'SELECT u.id,u.name,u.photo,COUNT(*) AS n FROM refs r JOIN users u ON u.id=r.ref GROUP BY u.id ORDER BY n DESC,u.rating DESC LIMIT 30'),
-    calls:await incoming(db,me)};
+    inviters:await cached('inviters',()=>all(db,'SELECT u.id,u.name,u.photo,COUNT(*) AS n FROM refs r JOIN users u ON u.id=r.ref GROUP BY u.id ORDER BY n DESC,u.rating DESC LIMIT 30')),
+    calls:await incoming(db,me),
+    ttl:await cached('ttl',async()=>Object.fromEntries((await all(db,'SELECT ref AS id,COUNT(*) AS n FROM refs WHERE paid=1 GROUP BY ref HAVING COUNT(*)>=5')).map(x=>[x.id,x.n])))};
 }
 async function history(db,id,limit){
   const rows=await all(db,"SELECT g.id,g.kind,g.minutes,g.winner,g.delta,g.last AS at,CASE WHEN g.w=?1 THEN 'w' ELSE 'k' END AS side,CASE WHEN g.w=?1 THEN g.pw ELSE g.pk END AS pts,u.id AS uid,u.name FROM games g JOIN users u ON u.id=CASE WHEN g.w=?1 THEN g.k ELSE g.w END WHERE g.status='done' AND g.k IS NOT NULL AND COALESCE(g.casual,0)=0 AND (g.w=?1 OR g.k=?1) ORDER BY g.last DESC LIMIT ?2",id,limit);
@@ -949,9 +1020,10 @@ async function api(env,q,origin){
   if(!mem.ok)return {gate:CHANNEL};
   const name=nameOf(u);
   const isBoss=async()=>mem.admin||!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(me).first();
-  if(MORE.includes(a)||PLUS.includes(a)||['home','ping','create','quick','join','challenge','spin','tjoin','tquick','say','market','buy','publish','equip','tasks','botwin','solve','support','mgstart','mgprog'].includes(a)){
-    await db.prepare('INSERT INTO users(id,name,photo,seen,coins) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,photo=excluded.photo,seen=excluded.seen,remn=0')
+  if(MORE.includes(a)||PLUS.includes(a)||['home','ping','create','quick','join','challenge','spin','tjoin','tquick','say','market','buy','publish','equip','tasks','botwin','solve','support','mgstart','mgprog','rquick'].includes(a)){
+    await db.prepare('INSERT INTO users(id,name,photo,seen,coins) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,photo=excluded.photo,seen=excluded.seen,remn=0 WHERE users.seen<excluded.seen-25000 OR users.name IS NOT excluded.name OR users.photo IS NOT excluded.photo')
       .bind(me,name,u.photo_url||null,Date.now(),WELCOME).run();
+    await db.prepare('UPDATE users SET un=? WHERE id=? AND un IS NOT ?').bind(u.username||null,me,u.username||null).run();
   }
   if(a=='home'){
     // taklif bonusi: yangi do'st kanalga a'zo bo'lib ilovani ochganda, bir marta
@@ -965,7 +1037,7 @@ async function api(env,q,origin){
     await award(env);
     if(mem.admin)await kvSet(db,'owner',String(me));
     await kvSet(db,'origin',origin);
-    await db.prepare('UPDATE users SET seen=? WHERE id<0').bind(await botsOn(db)?Date.now():0).run();
+    {const on=await botsOn(db);await db.prepare('UPDATE users SET seen=?1 WHERE id<0 AND (CASE WHEN ?1=0 THEN seen!=0 ELSE seen<?1-25000 END)').bind(on?Date.now():0).run();}
     for(const x of await all(db,"SELECT id FROM games WHERE status='play' AND k<0 AND w=?",me))await timeout(db,await game(db,x.id));
     await db.prepare('UPDATE users SET joined=? WHERE id=? AND joined IS NULL AND wins+losses+draws+cwins+closses+cdraws=0').bind(Date.now(),me).run();
     const h=await home(db,me,KIND(q.kind),await isBoss());
@@ -976,7 +1048,7 @@ async function api(env,q,origin){
     return h;
   }
   if(a=='ping')return {calls:await incoming(db,me)};
-  if(a=='player'){const p=await profile(db,Number(q.id)||me);if(!p.error)Object.assign(p,await social(db,me,p.id),{busy:await playing(db,p.id)});if(mem.admin&&!p.error)p.isAdmin=!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(p.id).first();return p;}
+  if(a=='player'){const p=await profile(db,Number(q.id)||me);if(!p.error)Object.assign(p,await social(db,me,p.id),{busy:await playing(db,p.id)});if(mem.admin&&!p.error)p.un=(await user(db,p.id)).un;if(mem.admin&&!p.error)p.isAdmin=!!await db.prepare('SELECT 1 AS x FROM admins WHERE id=?').bind(p.id).first();return p;}
   if(a=='setadmin'){
     if(!mem.admin)return {error:"Adminlarni faqat bot egasi tayinlaydi"};
     const id=Number(q.id);
@@ -988,6 +1060,7 @@ async function api(env,q,origin){
     return {ok:1};
   }
   if(a=='mgstart'||a=='mgprog'||a=='mgtop')return mini(db,q,me);
+  if(a=='ask')return askCoins(env,me,name,origin);
   if(MORE.includes(a))return more(env,q,me,name,isBoss);
   if(PLUS.includes(a))return plus(env,q,me,name,mem);
   if(a=='bots'){
@@ -1073,10 +1146,11 @@ async function api(env,q,origin){
     return {list:await all(db,"SELECT w.id,w.sum,w.card,w.at,w.status,w.uid,u.name,u.photo FROM wd w JOIN users u ON u.id=w.uid ORDER BY w.status='wait' DESC,w.id DESC LIMIT 50")};
   }
   if(a=='share'){
+    const gm=q.game?await game(db,q.game):null,url=await linkBase(env)+(gm&&gm.w==me?gm.id:'ref'+me);
     const r=await tg(env,'savePreparedInlineMessage',{user_id:me,allow_user_chats:true,allow_group_chats:true,allow_channel_chats:true,
-      result:{type:'photo',id:'i'+me,photo_url:PAGE+'share.jpg',thumbnail_url:PAGE+'share.jpg',photo_width:1280,photo_height:960,
-        caption:"\u265f Men bilan shashka va shaxmat o'ynaymizmi?\n\ud83c\udf81 Kunlik syurprizlar\n\ud83c\udfc6 G'oliblarga sovg'alar\n\ud83d\udcc8 Reytingingizni ko'taring!",
-        reply_markup:{inline_keyboard:[[{text:'\u25b6\ufe0f Ishga tushirish',url:await linkBase(env)+'ref'+me}]]}}});
+      result:{type:'photo',id:'i'+me+Date.now().toString(36),photo_url:PAGE+'share.jpg',thumbnail_url:PAGE+'share.jpg',photo_width:1280,photo_height:960,
+        caption:INVITE+url,
+        reply_markup:{inline_keyboard:[[{text:gm?'\u2705 Qabul qilish':'\u25b6\ufe0f Ishga tushirish',url}]]}}});
     return {id:r.ok?r.result.id:null};
   }
   if(a=='market')return skinList(db,me,q.shop=='b'||q.shop=='f'?q.shop:KIND(q.kind));
@@ -1161,10 +1235,20 @@ async function api(env,q,origin){
   }
   const casual=q.casual?1:0,poor=async()=>!await infinite(db,me)&&((await user(db,me)).coins||0)<ENTRY;
   if(['quick','create','challenge'].includes(a)&&!casual&&await poor())return noCoins(ENTRY);
-  if(a=='tquick'&&await poor())return noCoins(ENTRY);
+  if((a=='tquick'||a=='rquick')&&await poor())return noCoins(ENTRY);
+  if(a=='rquick'){
+    const r=await raceOf(db,q.kind,me),now=Date.now();
+    if(!r||now>r.ends)return {error:'Musobaqa tugagan'};
+    if(!r.mine)return {error:'Avval musobaqaga qatnashing'};
+    const found=await db.prepare("SELECT id FROM games WHERE status='wait' AND rid=? AND w!=? AND last>? LIMIT 1").bind(r.id,me,now-8000).first();
+    if(found&&await join(db,await game(db,found.id),me))return view(db,found.id,me);
+    const id=await create(db,me,5,1,r.kind);
+    await db.prepare('UPDATE games SET rid=? WHERE id=?').bind(r.id,id).run();
+    return view(db,id,me);
+  }
   if(a=='create')return view(db,await create(db,me,q.minutes,0,q.kind,null,casual),me);
   if(a=='quick'){
-    const found=await db.prepare("SELECT id FROM games WHERE status='wait' AND open=1 AND tid IS NULL AND COALESCE(kind,'s')=? AND minutes=? AND w!=? AND last>? AND COALESCE(casual,0)=? LIMIT 1")
+    const found=await db.prepare("SELECT id FROM games WHERE status='wait' AND open=1 AND tid IS NULL AND rid IS NULL AND COALESCE(kind,'s')=? AND minutes=? AND w!=? AND last>? AND COALESCE(casual,0)=? LIMIT 1")
       .bind(KIND(q.kind),mins(q.minutes),me,Date.now()-8000,casual).first();
     if(found&&await join(db,await game(db,found.id),me))return view(db,found.id,me);
     return view(db,await create(db,me,q.minutes,1,q.kind,null,casual),me);
@@ -1201,6 +1285,7 @@ async function api(env,q,origin){
   if(a=='join'&&g.w!=me){
     const call=await callOf(db,g.id);
     if(call&&call.target!=me)return {error:"Bu taklif boshqa o'yinchiga"};
+    if(g.rid&&!await db.prepare('SELECT 1 AS x FROM rp WHERE rid=? AND uid=?').bind(g.rid,me).first())return {error:"Bu musobaqa o'yini. Avval Reyting bo'limida qatnashing"};
     if(g.status=='done'||(call&&g.status=='wait'&&Date.now()-g.last>120000))return {error:"Taklif eskirgan"};
     if(g.status=='wait'&&!await join(db,g,me)&&!g.casual){
       if(await poor())return noCoins(ENTRY);
@@ -1213,7 +1298,7 @@ async function api(env,q,origin){
     if(q.yes){g.status='done';g.winner='draw';await save(db,g);}
     else await db.prepare('UPDATE games SET offer=NULL WHERE id=?').bind(g.id).run();
   }
-  if(a=='state'&&side&&g.status=='wait'&&!g.tid){
+  if(a=='state'&&side&&g.status=='wait'&&!g.tid&&!g.rid){
     const call=await callOf(db,g.id),age=Date.now()-(g.at||0);
     let bot=null;
     if(!await botsOn(db)){}
@@ -1236,9 +1321,9 @@ async function api(env,q,origin){
   if(a=='state'&&side&&g.status=='play'&&g.k>0){
     const now=Date.now(),mine=side=='w'?'ws':'ks',his=side=='w'?g.ks:g.ws;
     if(his&&now-his>30000){g.status='done';g.winner=side;await save(db,g);}
-    else await db.prepare(`UPDATE games SET ${mine}=? WHERE id=?`).bind(now,g.id).run();
+    else if(now-(g[mine]||0)>8000)await db.prepare(`UPDATE games SET ${mine}=? WHERE id=?`).bind(now,g.id).run();
   }
-  if(a=='state'&&side&&g.status=='wait')
+  if(a=='state'&&side&&g.status=='wait'&&Date.now()-g.last>3000)
     await db.prepare("UPDATE games SET last=? WHERE id=? AND status='wait'").bind(Date.now(),g.id).run();
   if(a=='resign'&&side){
     if(g.status=='wait')await db.prepare("UPDATE games SET status='done',winner='none',ver=ver+1 WHERE id=? AND status='wait'").bind(g.id).run();
@@ -1267,7 +1352,8 @@ export default {
     }
     if(url.pathname=='/tg'&&req.method=='POST'){
       if(req.headers.get('X-Telegram-Bot-Api-Secret-Token')!==await secret(env.BOT_TOKEN))return new Response('no',{status:403});
-      const m=(await req.json()).message;
+      const upd=await req.json(),m=upd.message;
+      if(upd.callback_query){await tables(env.DB);await giveCoins(env,upd.callback_query);return new Response('ok');}
       if(m&&m.chat.type=='private'&&m.text?.startsWith('/start')){
         let code=(m.text.split(' ')[1]||'').replace(/[^a-z0-9]/gi,'');
         const db=env.DB; await tables(db);
@@ -1285,7 +1371,7 @@ export default {
       return new Response('ok');
     }
     if(url.pathname=='/setup'){
-      const a=await tg(env,'setWebhook',{url:url.origin+'/tg',secret_token:await secret(env.BOT_TOKEN),allowed_updates:['message']});
+      const a=await tg(env,'setWebhook',{url:url.origin+'/tg',secret_token:await secret(env.BOT_TOKEN),allowed_updates:['message','callback_query']});
       const b=await tg(env,'setChatMenuButton',{menu_button:{type:'web_app',text:"\u265f O'ynash",web_app:{url:url.origin+'/'}}});
       return new Response(a.ok&&b.ok&&env.DB?'Tayyor!':'Xato: BOT_TOKEN yoki DB sozlamasini tekshiring');
     }
